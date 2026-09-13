@@ -11,7 +11,7 @@
     deletes C:\mihomo, and drops the Windows startup hooks cleanly.
 .NOTES
     Author:  Usama Gulzar
-    Version: 1.1.0
+    Version: 1.2.0
     License: MIT
     GitHub:  https://github.com/ugseecs/LiberationDPI
 #>
@@ -20,7 +20,7 @@ param(
     [switch]$Uninstall
 )
 
-$ScriptVersion      = "1.1.0"
+$ScriptVersion      = "1.2.0"
 $MinPSVersion       = [Version]"5.1"
 $ProgressPreference = 'SilentlyContinue'
 
@@ -44,16 +44,16 @@ if (-not $isAdmin) {
 # ---------------------------------------------------------------------------
 # Core Layout Paths Matrix
 # ---------------------------------------------------------------------------
-$TargetDir    = "C:\mihomo"
-$ProvidersDir = "$TargetDir\providers"
-$ConfigFile   = "$TargetDir\config.yaml"
-$BinaryFile   = "$TargetDir\mihomo.exe"
+$TargetDir     = "C:\mihomo"
+$ProvidersDir  = "$TargetDir\providers"
+$ConfigFile    = "$TargetDir\config.yaml"
+$BinaryFile    = "$TargetDir\mihomo.exe"
 $ProvidersFile = "$TargetDir\providers.json"
-$CommonFile   = "$TargetDir\Common.ps1"
-$TrayFile     = "$TargetDir\TrayApp.ps1"
+$CommonFile    = "$TargetDir\Common.ps1"
+$TrayFile      = "$TargetDir\TrayApp.ps1"
 $StartupFolder = [System.Environment]::GetFolderPath('Startup')
-$VbsScript    = "$StartupFolder\LaunchMihomoTray.vbs"
-$MixedPort    = 40000
+$VbsScript     = "$StartupFolder\LaunchMihomoTray.vbs"
+$MixedPort     = 40000
 
 # ---------------------------------------------------------------------------
 # UNINSTALLER PIPELINE
@@ -128,6 +128,10 @@ Write-Host "   AUTOMATED SELF-HEALING DPI BYPASS DEPLOYMENT ENGINE   " -Foregrou
 Write-Host "   Version $ScriptVersion                                 " -ForegroundColor Green
 Write-Host "=========================================================" -ForegroundColor Green
 
+if (-not (Test-Path $TargetDir)) {
+    New-Item -Path $TargetDir -ItemType Directory -Force | Out-Null
+}
+
 # ---------------------------------------------------------------------------
 # Step 1: Clean up existing conflicting processes
 # ---------------------------------------------------------------------------
@@ -151,24 +155,27 @@ Write-Host "[2/6] Fetching latest Mihomo core binary from GitHub..." -Foreground
 try {
     # 1. Fetch release info
     $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" -UseBasicParsing -ErrorAction Stop
-    
+
     # 2. Get the specific Windows asset URL
     $Asset = $Release.assets | Where-Object { $_.name -like "*windows-amd64-compatible*.zip" } | Select-Object -First 1
-    
+    if (-not $Asset) {
+        $Asset = $Release.assets | Where-Object { $_.name -like "*windows-amd64*.zip" -and $_.name -notlike "*go*" } | Select-Object -First 1
+    }
+
     # 3. Clean environment
     if (Test-Path "$TargetDir\mihomo.zip") { Remove-Item "$TargetDir\mihomo.zip" -Force }
-    
+
     # 4. Download
     Write-Host "      Downloading: $($Asset.name)..." -ForegroundColor Yellow
     Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile "$TargetDir\mihomo.zip" -UseBasicParsing -ErrorAction Stop
-    
+
     # 5. Extract and Deploy
     $ExtractedPath = "$TargetDir\extracted"
     if (Test-Path $ExtractedPath) { Remove-Item $ExtractedPath -Recurse -Force }
     Expand-Archive -Path "$TargetDir\mihomo.zip" -DestinationPath $ExtractedPath -Force
-    
+
     Move-Item -Path "$ExtractedPath\mihomo.exe" -Destination $BinaryFile -Force
-    
+
     # 6. Cleanup
     Remove-Item -Path $ExtractedPath, "$TargetDir\mihomo.zip" -Recurse -Force
     Write-Host "[OK] Latest core deployed successfully." -ForegroundColor Green
@@ -230,15 +237,21 @@ function Build-Config {
 
     foreach ($p in $enabled) {
         $key = Get-ProviderKey -Name $p.Name
+        # FIX: faster health checks (was 3600s refresh / 600s check),
+        # lazy:false so idle groups still re-test, tighter interval,
+        # and a name-based exclude-filter to strip dead/expired nodes
+        # that free aggregator lists commonly leave in the pool.
         [void]$providerBlock.AppendLine("  ${key}:")
         [void]$providerBlock.AppendLine("    type: http")
         [void]$providerBlock.AppendLine("    url: `"$($p.Url)`"")
-        [void]$providerBlock.AppendLine("    interval: 3600")
+        [void]$providerBlock.AppendLine("    interval: 1800")
         [void]$providerBlock.AppendLine("    path: ./providers/$key.yaml")
+        [void]$providerBlock.AppendLine("    exclude-filter: `"(?i)(expired|traffic|流量|过期|剩余|订阅|官网|group|频道|telegram)`"")
         [void]$providerBlock.AppendLine("    health-check:")
         [void]$providerBlock.AppendLine("      enable: true")
-        [void]$providerBlock.AppendLine("      interval: 600")
-        [void]$providerBlock.AppendLine("      url: http://www.gstatic.com/generate_204")
+        [void]$providerBlock.AppendLine("      interval: 180")
+        [void]$providerBlock.AppendLine("      lazy: false")
+        [void]$providerBlock.AppendLine("      url: http://cp.cloudflare.com/generate_204")
         [void]$useBlock.AppendLine("      - $key")
     }
 
@@ -269,6 +282,7 @@ proxy-groups:
     type: select
     proxies:
       - "Auto-Fastest"
+      - "Fallback-Chain"
     use:
 $($useBlock.ToString().TrimEnd())
 
@@ -276,9 +290,18 @@ $($useBlock.ToString().TrimEnd())
     type: url-test
     use:
 $($useBlock.ToString().TrimEnd())
-    url: "http://www.gstatic.com/generate_204"
-    interval: 300
-    tolerance: 50
+    url: "http://cp.cloudflare.com/generate_204"
+    interval: 120
+    tolerance: 20
+    lazy: false
+
+  - name: "Fallback-Chain"
+    type: fallback
+    use:
+$($useBlock.ToString().TrimEnd())
+    url: "http://cp.cloudflare.com/generate_204"
+    interval: 120
+    lazy: false
 
 rules:
   - MATCH,Global-Exit
@@ -293,6 +316,34 @@ function Test-ProxyConnection {
         Remove-Item "$env:TEMP\null.tmp" -Force -ErrorAction SilentlyContinue
         return ($output -match "200")
     } catch { return $false }
+}
+
+function Test-ProviderSources {
+    param([array]$Providers)
+    # Diagnostic: hits each raw subscription URL directly (bypassing the
+    # local proxy) so dead/slow sources can be identified before they
+    # waste time inside Mihomo's own rotation logic.
+    $results = @()
+    foreach ($p in $Providers) {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $resp = Invoke-WebRequest -Uri $p.Url -UseBasicParsing -TimeoutSec 8 -Method Head -ErrorAction Stop
+            $sw.Stop()
+            $results += [PSCustomObject]@{
+                Name    = $p.Name
+                Status  = "OK ($($resp.StatusCode))"
+                Latency = "$($sw.ElapsedMilliseconds) ms"
+            }
+        } catch {
+            $sw.Stop()
+            $results += [PSCustomObject]@{
+                Name    = $p.Name
+                Status  = "DEAD/UNREACHABLE"
+                Latency = "timeout"
+            }
+        }
+    }
+    return $results
 }
 '@
 
@@ -428,6 +479,17 @@ function Rebuild-Menu {
     })
     [void]$script:contextMenu.Items.Add($testItem)
 
+    $sourceTestItem      = New-Object System.Windows.Forms.ToolStripMenuItem
+    $sourceTestItem.Text = "Diagnose Provider Sources"
+    $sourceTestItem.Add_Click({
+        $script:notifyIcon.ShowBalloonTip(1500, "Diagnostic Engine", "Pinging raw subscription endpoints...", [System.Windows.Forms.ToolTipIcon]::Info)
+        $all = Get-Providers -Path $script:ProvidersFile
+        $results = Test-ProviderSources -Providers $all
+        $summary = ($results | ForEach-Object { "$($_.Name): $($_.Status) [$($_.Latency)]" }) -join "`n"
+        [System.Windows.Forms.MessageBox]::Show($summary, "Provider Source Diagnostic", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    })
+    [void]$script:contextMenu.Items.Add($sourceTestItem)
+
     $folderItem      = New-Object System.Windows.Forms.ToolStripMenuItem
     $folderItem.Text = "Open Core Directory"
     $folderItem.Add_Click({ Start-Process explorer.exe $script:TargetDir })
@@ -484,9 +546,10 @@ function Show-ProviderMenu {
         }
 
         Write-Host "  A. Add a custom subscription URL"
+        Write-Host "  T. Test all sources now (diagnostic)"
         Write-Host "  D. Done - save configuration and deploy to background`n"
 
-        $choice = Read-Host "Select index key to toggle, A to add, or D to deploy"
+        $choice = Read-Host "Select index key to toggle, A to add, T to test, or D to deploy"
 
         switch -Regex ($choice) {
             '^\d+$' {
@@ -501,6 +564,16 @@ function Show-ProviderMenu {
                 if ($name -and $url -match '^https?://') {
                     $Providers += [PSCustomObject]@{ Name = $name; Url = $url; Enabled = $true; Desc = "Custom user-provided node track." }
                 }
+            }
+            '^[Tt]$' {
+                Write-Host "`n[*] Testing raw subscription endpoints (bypassing proxy)..." -ForegroundColor Yellow
+                $results = Test-ProviderSources -Providers $Providers
+                foreach ($r in $results) {
+                    $color = if ($r.Status -like "OK*") { "Green" } else { "Red" }
+                    Write-Host ("  {0,-22} {1,-20} {2}" -f $r.Name, $r.Status, $r.Latency) -ForegroundColor $color
+                }
+                Write-Host "`nPress Enter to continue..." -ForegroundColor DarkGray
+                Read-Host
             }
             '^[Dd]$' { $continue = $false }
         }

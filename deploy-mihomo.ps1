@@ -152,14 +152,52 @@ Start-Sleep -Seconds 1
 # ---------------------------------------------------------------------------
 Write-Host "[2/6] Fetching latest Mihomo core binary from GitHub..." -ForegroundColor Cyan
 
+# FIX: force TLS 1.2/1.3 - PowerShell 5.1 can default to TLS 1.0, which
+# GitHub's endpoints reject outright ("Could not create SSL/TLS secure channel").
 try {
-    # 1. Fetch release info
-    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" -UseBasicParsing -ErrorAction Stop
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+} catch {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
 
-    # 2. Get the specific Windows asset URL
+function Invoke-GitHubApiWithRetry {
+    param([string]$Uri, [int]$MaxAttempts = 3)
+    for ($i = 1; $i -le $MaxAttempts; $i++) {
+        try {
+            $headers = @{ "User-Agent" = "LiberationDPI-Installer" }
+            return Invoke-RestMethod -Uri $Uri -Headers $headers -UseBasicParsing -ErrorAction Stop
+        } catch {
+            $resp = $_.Exception.Response
+            $status = if ($resp) { [int]$resp.StatusCode } else { 0 }
+            if ($status -eq 403 -or $status -eq 429) {
+                Write-Host "      [!] GitHub API rate-limited (HTTP $status). Waiting 15s and retrying ($i/$MaxAttempts)..." -ForegroundColor Yellow
+                Start-Sleep -Seconds 15
+                continue
+            }
+            if ($i -eq $MaxAttempts) { throw }
+            Write-Host "      [!] Request failed ($($_.Exception.Message)). Retrying ($i/$MaxAttempts)..." -ForegroundColor Yellow
+            Start-Sleep -Seconds 5
+        }
+    }
+}
+
+try {
+    # 1. Fetch release info (with retry/backoff)
+    $Release = Invoke-GitHubApiWithRetry -Uri "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
+    if (-not $Release) { throw "Empty response from GitHub API after retries." }
+
+    # 2. Get the specific Windows asset URL (with fallback patterns)
     $Asset = $Release.assets | Where-Object { $_.name -like "*windows-amd64-compatible*.zip" } | Select-Object -First 1
     if (-not $Asset) {
         $Asset = $Release.assets | Where-Object { $_.name -like "*windows-amd64*.zip" -and $_.name -notlike "*go*" } | Select-Object -First 1
+    }
+    if (-not $Asset) {
+        $Asset = $Release.assets | Where-Object { $_.name -like "*windows*amd64*" } | Select-Object -First 1
+    }
+    if (-not $Asset -or -not $Asset.browser_download_url) {
+        Write-Host "      [!] Available assets in this release:" -ForegroundColor Yellow
+        $Release.assets | ForEach-Object { Write-Host "         - $($_.name)" -ForegroundColor DarkGray }
+        throw "No matching Windows amd64 asset found in the latest release."
     }
 
     # 3. Clean environment
@@ -174,14 +212,16 @@ try {
     if (Test-Path $ExtractedPath) { Remove-Item $ExtractedPath -Recurse -Force }
     Expand-Archive -Path "$TargetDir\mihomo.zip" -DestinationPath $ExtractedPath -Force
 
-    Move-Item -Path "$ExtractedPath\mihomo.exe" -Destination $BinaryFile -Force
+    $ExeFile = Get-ChildItem -Path $ExtractedPath -Filter "*.exe" -Recurse | Select-Object -First 1
+    if (-not $ExeFile) { throw "No .exe found inside the downloaded archive." }
+    Move-Item -Path $ExeFile.FullName -Destination $BinaryFile -Force
 
     # 6. Cleanup
     Remove-Item -Path $ExtractedPath, "$TargetDir\mihomo.zip" -Recurse -Force
     Write-Host "[OK] Latest core deployed successfully." -ForegroundColor Green
 }
 catch {
-    Write-Host "[!] Fatal Error: Could not reach GitHub API. Check your connection." -ForegroundColor Red
+    Write-Host "[!] Fatal Error during binary fetch: $($_.Exception.Message)" -ForegroundColor Red
     Exit 1
 }
 

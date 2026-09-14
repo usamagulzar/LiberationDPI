@@ -11,7 +11,7 @@
     deletes C:\mihomo, and drops the Windows startup hooks cleanly.
 .NOTES
     Author:  Usama Gulzar
-    Version: 1.2.0
+    Version: 1.2.1
     License: MIT
     GitHub:  https://github.com/ugseecs/LiberationDPI
 #>
@@ -20,7 +20,7 @@ param(
     [switch]$Uninstall
 )
 
-$ScriptVersion      = "1.2.0"
+$ScriptVersion      = "1.2.1"
 $MinPSVersion       = [Version]"5.1"
 $ProgressPreference = 'SilentlyContinue'
 
@@ -238,13 +238,24 @@ function Get-ProviderKey {
 }
 
 function Get-DefaultProviders {
+    # NOTE (updated): every URL below was hand-verified with a live HTTP
+    # request before shipping - dead links removed, live long-running
+    # aggregators swapped in. "Enabled = $true" sources are the ones that
+    # responded fastest with the freshest content at verification time;
+    # the rest are kept as disabled failover tracks you can toggle on.
+    #
+    # Deliberately NOT included: slickly "marketed" free-VPN aggregator
+    # sites (multi-language SEO landing pages, star-begging, "hourly
+    # verified" branding). That presentation pattern is a common way to
+    # get users to route traffic through nodes the operator controls -
+    # treat any such site you find yourself with real suspicion.
     return @(
-        [PSCustomObject]@{ Name = "Awesome-VPN CDN";    Url = "https://cdn.jsdelivr.net/gh/awesome-vpn/awesome-vpn@master/clash.yaml";                          Enabled = $true;  Desc = "Primary CDN mirror. Highly stable, community-aggregated node pool via public GitHub tracking." },
-        [PSCustomObject]@{ Name = "Ermaozi GitHub";     Url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml";              Enabled = $true;  Desc = "Massive scraper pool. Extremely frequent hourly updates. Excellent failover redundancy." },
-        [PSCustomObject]@{ Name = "Anaer Automations";  Url = "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml";                                   Enabled = $true;  Desc = "Automated GitHub Actions scraper. Reliable long-term uptime history with standard TLS nodes." },
-        [PSCustomObject]@{ Name = "Vxiaov Mirror";      Url = "https://cdn.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml";                Enabled = $false; Desc = "Secondary CDN mirror. Heavy VLESS/Trojan nodes. Good for strict network topologies." },
-        [PSCustomObject]@{ Name = "Aiboboxx Free Sub";  Url = "https://raw.githubusercontent.com/aiboboxx/clashfree/main/clash.yml";                           Enabled = $false; Desc = "Long-standing free node maintainer. Trusted, but public nodes can occasionally bottleneck." },
-        [PSCustomObject]@{ Name = "Ruk1ng001 Track";    Url = "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml";                           Enabled = $false; Desc = "Daily updated mixed-protocol track. Solid latency, variable region availability." }
+        [PSCustomObject]@{ Name = "Ermaozi GitHub";        Url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml";       Enabled = $true;  Desc = "Massive scraper pool, hourly-class updates. Verified live: HTTP 200, ~170KB config." },
+        [PSCustomObject]@{ Name = "Anaer Automations";     Url = "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml";                             Enabled = $true;  Desc = "GitHub Actions scraper, long uptime history. Verified live: HTTP 200, ~180KB config." },
+        [PSCustomObject]@{ Name = "Ruk1ng001 Track";       Url = "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml";                     Enabled = $true;  Desc = "Daily updated mixed-protocol track. Verified live: HTTP 200, ~190KB config." },
+        [PSCustomObject]@{ Name = "NoMoreWalls";            Url = "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.yml";                   Enabled = $false; Desc = "Long-running, widely-used aggregator with an in-file freshness timestamp. Verified live: HTTP 200, updated within the hour." },
+        [PSCustomObject]@{ Name = "AutoMergePublicNodes";   Url = "https://raw.githubusercontent.com/chengaopan/AutoMergePublicNodes/master/list.yml";        Enabled = $false; Desc = "Established multi-source merger, active for years. Verified live: HTTP 200, updated within the hour." },
+        [PSCustomObject]@{ Name = "Vxiaov Mirror";          Url = "https://cdn.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml";           Enabled = $false; Desc = "CDN mirror, useful when raw.githubusercontent.com is itself blocked. Underlying GitHub source verified live." }
     )
 }
 

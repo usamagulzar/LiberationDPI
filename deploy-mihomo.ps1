@@ -11,7 +11,7 @@
     deletes C:\mihomo, and drops the Windows startup hooks cleanly.
 .NOTES
     Author:  Usama Gulzar
-    Version: 1.2.1
+    Version: 1.2.2
     License: MIT
     GitHub:  https://github.com/ugseecs/LiberationDPI
 #>
@@ -20,7 +20,7 @@ param(
     [switch]$Uninstall
 )
 
-$ScriptVersion      = "1.2.1"
+$ScriptVersion      = "1.2.2"
 $MinPSVersion       = [Version]"5.1"
 $ProgressPreference = 'SilentlyContinue'
 
@@ -238,24 +238,20 @@ function Get-ProviderKey {
 }
 
 function Get-DefaultProviders {
-    # NOTE (updated): every URL below was hand-verified with a live HTTP
-    # request before shipping - dead links removed, live long-running
-    # aggregators swapped in. "Enabled = $true" sources are the ones that
-    # responded fastest with the freshest content at verification time;
-    # the rest are kept as disabled failover tracks you can toggle on.
-    #
-    # Deliberately NOT included: slickly "marketed" free-VPN aggregator
-    # sites (multi-language SEO landing pages, star-begging, "hourly
-    # verified" branding). That presentation pattern is a common way to
-    # get users to route traffic through nodes the operator controls -
-    # treat any such site you find yourself with real suspicion.
+    # NOTE (v1.2.2): every URL below returned HTTP 200 with a valid Clash
+    # config and had a repo commit within the last ~24h when checked.
+    # Dropped: Vxiaov (stale for a year) and AutoMergePublicNodes (serves
+    # the same file as NoMoreWalls).
+    # Speed note: the enabled set is deliberately small. Thousands of nodes
+    # in one pool make every health-check round slow, which is what makes
+    # the tunnel feel sluggish. Big pools are kept disabled as failover.
     return @(
-        [PSCustomObject]@{ Name = "Ermaozi GitHub";        Url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml";       Enabled = $true;  Desc = "Massive scraper pool, hourly-class updates. Verified live: HTTP 200, ~170KB config." },
-        [PSCustomObject]@{ Name = "Anaer Automations";     Url = "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml";                             Enabled = $true;  Desc = "GitHub Actions scraper, long uptime history. Verified live: HTTP 200, ~180KB config." },
-        [PSCustomObject]@{ Name = "Ruk1ng001 Track";       Url = "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml";                     Enabled = $true;  Desc = "Daily updated mixed-protocol track. Verified live: HTTP 200, ~190KB config." },
-        [PSCustomObject]@{ Name = "NoMoreWalls";            Url = "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.yml";                   Enabled = $false; Desc = "Long-running, widely-used aggregator with an in-file freshness timestamp. Verified live: HTTP 200, updated within the hour." },
-        [PSCustomObject]@{ Name = "AutoMergePublicNodes";   Url = "https://raw.githubusercontent.com/chengaopan/AutoMergePublicNodes/master/list.yml";        Enabled = $false; Desc = "Established multi-source merger, active for years. Verified live: HTTP 200, updated within the hour." },
-        [PSCustomObject]@{ Name = "Vxiaov Mirror";          Url = "https://cdn.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml";           Enabled = $false; Desc = "CDN mirror, useful when raw.githubusercontent.com is itself blocked. Underlying GitHub source verified live." }
+        [PSCustomObject]@{ Name = "NoMoreWalls";       Url = "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.yml";                                   Enabled = $true;  Desc = "Pre-filtered, ~90 nodes, updated hourly. Best speed/size ratio." },
+        [PSCustomObject]@{ Name = "Ermaozi GitHub";    Url = "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml";                        Enabled = $true;  Desc = "~165 nodes incl. hysteria2/vless/trojan. Updated daily." },
+        [PSCustomObject]@{ Name = "TS-SF Fly";         Url = "https://raw.githubusercontent.com/ts-sf/fly/main/clash";                                                  Enabled = $true;  Desc = "~200 vmess nodes, speed-tested at build time. Updated daily." },
+        [PSCustomObject]@{ Name = "Ruk1ng001 Track";   Url = "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml";                                     Enabled = $false; Desc = "Small (~15 usable nodes, ss/vless). Failover only." },
+        [PSCustomObject]@{ Name = "Anaer Automations"; Url = "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml";                                             Enabled = $false; Desc = "~1,800 nodes. Large pool, slower health checks. Enable if the others fail." },
+        [PSCustomObject]@{ Name = "V2RayAggregator";   Url = "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_yaml.yml";             Enabled = $false; Desc = "~4,000 usable nodes (1 MB file). Heavy; last resort." }
     )
 }
 
@@ -288,20 +284,21 @@ function Build-Config {
 
     foreach ($p in $enabled) {
         $key = Get-ProviderKey -Name $p.Name
-        # FIX: faster health checks (was 3600s refresh / 600s check),
-        # lazy:false so idle groups still re-test, tighter interval,
-        # and a name-based exclude-filter to strip dead/expired nodes
-        # that free aggregator lists commonly leave in the pool.
+        # v1.2.2: exclude-type drops unencrypted http/socks5/ssr nodes;
+        # health checks run every 300s (was 180s), lazy:true so idle groups
+        # don't burn CPU, and a 4s timeout stops dead nodes stalling a round.
         [void]$providerBlock.AppendLine("  ${key}:")
         [void]$providerBlock.AppendLine("    type: http")
         [void]$providerBlock.AppendLine("    url: `"$($p.Url)`"")
         [void]$providerBlock.AppendLine("    interval: 1800")
         [void]$providerBlock.AppendLine("    path: ./providers/$key.yaml")
+        [void]$providerBlock.AppendLine("    exclude-type: `"http|socks5|ssr`"")
         [void]$providerBlock.AppendLine("    exclude-filter: `"(?i)(expired|traffic|流量|过期|剩余|订阅|官网|group|频道|telegram)`"")
         [void]$providerBlock.AppendLine("    health-check:")
         [void]$providerBlock.AppendLine("      enable: true")
-        [void]$providerBlock.AppendLine("      interval: 180")
-        [void]$providerBlock.AppendLine("      lazy: false")
+        [void]$providerBlock.AppendLine("      interval: 300")
+        [void]$providerBlock.AppendLine("      timeout: 4000")
+        [void]$providerBlock.AppendLine("      lazy: true")
         [void]$providerBlock.AppendLine("      url: http://cp.cloudflare.com/generate_204")
         [void]$useBlock.AppendLine("      - $key")
     }
@@ -342,8 +339,8 @@ $($useBlock.ToString().TrimEnd())
     use:
 $($useBlock.ToString().TrimEnd())
     url: "http://cp.cloudflare.com/generate_204"
-    interval: 120
-    tolerance: 20
+    interval: 300
+    tolerance: 30
     lazy: false
 
   - name: "Fallback-Chain"
@@ -351,7 +348,7 @@ $($useBlock.ToString().TrimEnd())
     use:
 $($useBlock.ToString().TrimEnd())
     url: "http://cp.cloudflare.com/generate_204"
-    interval: 120
+    interval: 300
     lazy: false
 
 rules:
@@ -371,18 +368,21 @@ function Test-ProxyConnection {
 
 function Test-ProviderSources {
     param([array]$Providers)
-    # Diagnostic: hits each raw subscription URL directly (bypassing the
-    # local proxy) so dead/slow sources can be identified before they
-    # waste time inside Mihomo's own rotation logic.
+    # Diagnostic: GETs each raw subscription URL directly (bypassing the
+    # local proxy), checks it is non-empty and contains a proxies list,
+    # so dead/empty sources are identified before Mihomo tries them.
+    # (GET, not HEAD: raw.githubusercontent.com is not reliable with HEAD.)
     $results = @()
     foreach ($p in $Providers) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            $resp = Invoke-WebRequest -Uri $p.Url -UseBasicParsing -TimeoutSec 8 -Method Head -ErrorAction Stop
+            $resp = Invoke-WebRequest -Uri $p.Url -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop
             $sw.Stop()
+            $hasProxies = ($resp.Content -match 'proxies:')
+            $status = if ($hasProxies) { "OK ($($resp.StatusCode))" } else { "BAD FORMAT ($($resp.StatusCode))" }
             $results += [PSCustomObject]@{
                 Name    = $p.Name
-                Status  = "OK ($($resp.StatusCode))"
+                Status  = $status
                 Latency = "$($sw.ElapsedMilliseconds) ms"
             }
         } catch {
@@ -577,6 +577,12 @@ Set-Content -Path $TrayFile -Value $TrayAppContent -Encoding UTF8
 # ---------------------------------------------------------------------------
 . $CommonFile
 
+# v1.2.2: drop the cached provider list from any previous install so the
+# refreshed defaults actually take effect (Get-Providers reuses the file
+# if it exists). Custom URLs added earlier via 'A' must be re-added.
+Remove-Item -Path $ProvidersFile -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "$ProvidersDir\*" -Force -ErrorAction SilentlyContinue
+
 function Show-ProviderMenu {
     param([array]$Providers)
 
@@ -587,7 +593,8 @@ function Show-ProviderMenu {
         Write-Host "                SELECT YOUR PROXY SOURCE(S)               " -ForegroundColor Green
         Write-Host "=========================================================" -ForegroundColor Green
         Write-Host " NOTICE: Enabling multiple provider tracks gives you active" -ForegroundColor Gray
-        Write-Host " failover redundancy if a specific network path falls down.`n" -ForegroundColor Gray
+        Write-Host " failover redundancy if a specific network path falls down." -ForegroundColor Gray
+        Write-Host " Keep the enabled set small: huge pools slow everything.`n" -ForegroundColor Gray
 
         for ($i = 0; $i -lt $Providers.Count; $i++) {
             $mark = if ($Providers[$i].Enabled) { "[X]" } else { "[ ]" }
@@ -621,7 +628,7 @@ function Show-ProviderMenu {
                 $results = Test-ProviderSources -Providers $Providers
                 foreach ($r in $results) {
                     $color = if ($r.Status -like "OK*") { "Green" } else { "Red" }
-                    Write-Host ("  {0,-22} {1,-20} {2}" -f $r.Name, $r.Status, $r.Latency) -ForegroundColor $color
+                    Write-Host ("  {0,-22} {1,-22} {2}" -f $r.Name, $r.Status, $r.Latency) -ForegroundColor $color
                 }
                 Write-Host "`nPress Enter to continue..." -ForegroundColor DarkGray
                 Read-Host

@@ -11,7 +11,7 @@
     deletes C:\mihomo, and drops the Windows startup hooks cleanly.
 .NOTES
     Author:  Usama Gulzar
-    Version: 1.2.3
+    Version: 1.2.4
     License: MIT
     GitHub:  https://github.com/ugseecs/LiberationDPI
 #>
@@ -20,7 +20,7 @@ param(
     [switch]$Uninstall
 )
 
-$ScriptVersion      = "1.2.3"
+$ScriptVersion      = "1.2.4"
 $MinPSVersion       = [Version]"5.1"
 $ProgressPreference = 'SilentlyContinue'
 
@@ -51,6 +51,7 @@ $BinaryFile    = "$TargetDir\mihomo.exe"
 $ProvidersFile = "$TargetDir\providers.json"
 $CommonFile    = "$TargetDir\Common.ps1"
 $TrayFile      = "$TargetDir\TrayApp.ps1"
+$WarpFile      = "$TargetDir\warp.json"
 $StartupFolder = [System.Environment]::GetFolderPath('Startup')
 $VbsScript     = "$StartupFolder\LaunchMihomoTray.vbs"
 $MixedPort     = 40000
@@ -270,8 +271,21 @@ function Get-Providers {
     return $defaults
 }
 
+function Get-WarpProfile {
+    param([string]$Path = "C:\mihomo\warp.json")
+    if (Test-Path $Path) {
+        try { return (Get-Content -Path $Path -Raw | ConvertFrom-Json) } catch { }
+    }
+    return $null
+}
+
+function Save-WarpProfile {
+    param([string]$Path = "C:\mihomo\warp.json", $WarpData)
+    $WarpData | ConvertTo-Json -Depth 4 | Set-Content -Path $Path -Encoding UTF8
+}
+
 function Build-Config {
-    param([array]$Providers, [string]$ConfigPath, [int]$Port = 40000)
+    param([array]$Providers, [string]$ConfigPath, [int]$Port = 40000, [string]$WarpPath = "C:\mihomo\warp.json")
 
     $enabled = @($Providers | Where-Object { $_.Enabled })
     if ($enabled.Count -eq 0 -and $Providers.Count -gt 0) {
@@ -284,9 +298,6 @@ function Build-Config {
 
     foreach ($p in $enabled) {
         $key = Get-ProviderKey -Name $p.Name
-        # v1.2.2: exclude-type drops unencrypted http/socks5/ssr nodes;
-        # health checks run every 300s (was 180s), lazy:true so idle groups
-        # don't burn CPU, and a 4s timeout stops dead nodes stalling a round.
         [void]$providerBlock.AppendLine("  ${key}:")
         [void]$providerBlock.AppendLine("    type: http")
         [void]$providerBlock.AppendLine("    url: `"$($p.Url)`"")
@@ -301,6 +312,77 @@ function Build-Config {
         [void]$providerBlock.AppendLine("      lazy: true")
         [void]$providerBlock.AppendLine("      url: https://www.gstatic.com/generate_204")
         [void]$useBlock.AppendLine("      - $key")
+    }
+
+    # ---- Cloudflare WARP (optional WireGuard outbound) -----------------
+    # Several endpoints/ports are generated because ISPs often block one
+    # UDP port but not another. The "obf" variants send junk packets before
+    # the handshake (AmneziaWG-style), which defeats simple WireGuard DPI.
+    $warp   = Get-WarpProfile -Path $WarpPath
+    $warpOn = ($warp -and $warp.Enabled -and $warp.PrivateKey)
+    $warpProxyBlock = ""
+    $warpGroupBlock = ""
+    $globalExtra    = ""
+    if ($warpOn) {
+        $endpoints = @(
+            @{ N = "WARP-2408";     S = "162.159.192.1"; P = 2408; Obf = $false },
+            @{ N = "WARP-500";      S = "162.159.192.1"; P = 500;  Obf = $false },
+            @{ N = "WARP-4500";     S = "162.159.192.1"; P = 4500; Obf = $false },
+            @{ N = "WARP-1701";     S = "162.159.192.1"; P = 1701; Obf = $false },
+            @{ N = "WARP-alt-2408"; S = "162.159.195.1"; P = 2408; Obf = $false },
+            @{ N = "WARP-obf-2408"; S = "162.159.192.1"; P = 2408; Obf = $true  },
+            @{ N = "WARP-obf-4500"; S = "162.159.192.1"; P = 4500; Obf = $true  }
+        )
+        $resv = ""
+        if ($warp.Reserved -and @($warp.Reserved).Count -eq 3) {
+            $resv = "    reserved: [" + (@($warp.Reserved) -join ", ") + "]"
+        }
+        $wp = New-Object System.Text.StringBuilder
+        [void]$wp.AppendLine("proxies:")
+        foreach ($e in $endpoints) {
+            [void]$wp.AppendLine("  - name: `"$($e.N)`"")
+            [void]$wp.AppendLine("    type: wireguard")
+            [void]$wp.AppendLine("    server: $($e.S)")
+            [void]$wp.AppendLine("    port: $($e.P)")
+            [void]$wp.AppendLine("    ip: $($warp.Ip)")
+            [void]$wp.AppendLine("    private-key: `"$($warp.PrivateKey)`"")
+            [void]$wp.AppendLine("    public-key: `"$($warp.PublicKey)`"")
+            [void]$wp.AppendLine("    allowed-ips: ['0.0.0.0/0']")
+            if ($resv) { [void]$wp.AppendLine($resv) }
+            [void]$wp.AppendLine("    udp: true")
+            [void]$wp.AppendLine("    mtu: 1280")
+            [void]$wp.AppendLine("    remote-dns-resolve: true")
+            [void]$wp.AppendLine("    dns: [1.1.1.1, 1.0.0.1]")
+            if ($e.Obf) {
+                [void]$wp.AppendLine("    amnezia-wg-option:")
+                [void]$wp.AppendLine("      jc: 120")
+                [void]$wp.AppendLine("      s1: 0")
+                [void]$wp.AppendLine("      s2: 0")
+            }
+        }
+        $warpProxyBlock = $wp.ToString().TrimEnd()
+        $names = ($endpoints | ForEach-Object { "      - `"$($_.N)`"" }) -join "`n"
+        $warpGroupBlock = @"
+
+  - name: "WARP-Auto"
+    type: url-test
+    proxies:
+$names
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+    lazy: false
+
+  - name: "Smart-Exit"
+    type: fallback
+    proxies:
+      - "WARP-Auto"
+      - "Auto-Fastest"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 120
+    lazy: false
+"@
+        $globalExtra = "      - `"Smart-Exit`"`n      - `"WARP-Auto`"`n"
     }
 
     $yaml = @"
@@ -322,6 +404,8 @@ dns:
   default-nameserver: [1.1.1.1, 8.8.8.8]
   nameserver: [https://1.1.1.1/dns-query, https://8.8.8.8/dns-query]
 
+$warpProxyBlock
+
 proxy-providers:
 $($providerBlock.ToString().TrimEnd())
 
@@ -329,7 +413,7 @@ proxy-groups:
   - name: "Global-Exit"
     type: select
     proxies:
-      - "Auto-Fastest"
+$globalExtra      - "Auto-Fastest"
       - "Fallback-Chain"
     use:
 $($useBlock.ToString().TrimEnd())
@@ -350,6 +434,7 @@ $($useBlock.ToString().TrimEnd())
     url: "https://www.gstatic.com/generate_204"
     interval: 300
     lazy: false
+$warpGroupBlock
 
 rules:
   - MATCH,Global-Exit
@@ -411,6 +496,7 @@ $script:TargetDir     = "C:\mihomo"
 $script:ConfigFile    = "$script:TargetDir\config.yaml"
 $script:BinaryFile    = "$script:TargetDir\mihomo.exe"
 $script:ProvidersFile = "$script:TargetDir\providers.json"
+$script:WarpFile      = "$script:TargetDir\warp.json"
 $script:CommonScript  = "$script:TargetDir\Common.ps1"
 $script:Port          = 40000
 
@@ -517,6 +603,23 @@ function Rebuild-Menu {
         [void]$script:contextMenu.Items.Add($item)
     }
 
+    $warpData = Get-WarpProfile -Path $script:WarpFile
+    if ($warpData) {
+        $warpItem              = New-Object System.Windows.Forms.ToolStripMenuItem
+        $warpItem.Text         = "Cloudflare WARP (preferred exit)"
+        $warpItem.CheckOnClick = $true
+        $warpItem.Checked      = [bool]$warpData.Enabled
+        $warpItem.Add_Click({
+            $wd = Get-WarpProfile -Path $script:WarpFile
+            $wd.Enabled = -not [bool]$wd.Enabled
+            Save-WarpProfile -Path $script:WarpFile -WarpData $wd
+            $script:notifyIcon.ShowBalloonTip(1500, "Mihomo Core", "Hot-reloading network maps...", [System.Windows.Forms.ToolTipIcon]::Info)
+            Rebuild-And-Restart
+            Rebuild-Menu
+        })
+        [void]$script:contextMenu.Items.Add($warpItem)
+    }
+
     [void]$script:contextMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 
     $testItem      = New-Object System.Windows.Forms.ToolStripMenuItem
@@ -584,6 +687,77 @@ Set-Content -Path $TrayFile -Value $TrayAppContent -Encoding UTF8
 Remove-Item -Path $ProvidersFile -Force -ErrorAction SilentlyContinue
 Remove-Item -Path "$ProvidersDir\*" -Force -ErrorAction SilentlyContinue
 
+# ---------------------------------------------------------------------------
+# Cloudflare WARP registration (via wgcf). Optional: any failure here just
+# leaves you on the free-node pools. An existing warp.json is reused so a
+# reinstall does not burn a new registration.
+# ---------------------------------------------------------------------------
+function Install-Warp {
+    param([switch]$ViaProxy)
+    if (Test-Path $WarpFile) { return $true }
+
+    $WarpDir = "$TargetDir\warp"
+    $wgcf    = "$WarpDir\wgcf.exe"
+    if (-not (Test-Path $WarpDir)) { New-Item -Path $WarpDir -ItemType Directory -Force | Out-Null }
+    $savedHttps = $env:HTTPS_PROXY; $savedHttp = $env:HTTP_PROXY
+    try {
+        if (-not (Test-Path $wgcf)) {
+            $rel = Invoke-GitHubApiWithRetry -Uri "https://api.github.com/repos/ViRb3/wgcf/releases/latest"
+            $asset = $rel.assets | Where-Object { $_.name -like "*windows_amd64*.exe" } | Select-Object -First 1
+            if (-not $asset) { throw "No wgcf Windows asset found." }
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $wgcf -UseBasicParsing -ErrorAction Stop
+        }
+
+        # wgcf honours HTTPS_PROXY, so the retry can go through the tunnel.
+        if ($ViaProxy) {
+            $env:HTTPS_PROXY = "http://127.0.0.1:$MixedPort"
+            $env:HTTP_PROXY  = $env:HTTPS_PROXY
+        }
+
+        Push-Location $WarpDir
+        try {
+            if (-not (Test-Path "wgcf-account.toml")) { & $wgcf register --accept-tos 2>&1 | Out-Null }
+            if (-not (Test-Path "wgcf-account.toml")) { throw "WARP account registration failed." }
+            & $wgcf generate 2>&1 | Out-Null
+            if (-not (Test-Path "wgcf-profile.conf")) { throw "WARP profile generation failed." }
+        } finally { Pop-Location }
+
+        $conf = Get-Content "$WarpDir\wgcf-profile.conf" -Raw
+        $priv = [regex]::Match($conf, 'PrivateKey\s*=\s*(\S+)').Groups[1].Value
+        $pub  = [regex]::Match($conf, 'PublicKey\s*=\s*(\S+)').Groups[1].Value
+        $v4   = [regex]::Match($conf, 'Address\s*=\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
+        if (-not $priv -or -not $pub -or -not $v4) { throw "Could not parse wgcf-profile.conf." }
+
+        # Best effort: 'reserved' bytes come from the account's client_id.
+        $reserved = @()
+        try {
+            $acct = Get-Content "$WarpDir\wgcf-account.toml" -Raw
+            $dev  = [regex]::Match($acct, "device_id\s*=\s*['""]([^'""]+)").Groups[1].Value
+            $tok  = [regex]::Match($acct, "access_token\s*=\s*['""]([^'""]+)").Groups[1].Value
+            $hdr  = @{ Authorization = "Bearer $tok"; "User-Agent" = "okhttp/3.12.1"; "CF-Client-Version" = "a-6.3-1922" }
+            $args2 = @{ Uri = "https://api.cloudflareclient.com/v0a2158/reg/$dev"; Headers = $hdr; ErrorAction = "Stop" }
+            if ($ViaProxy) { $args2["Proxy"] = "http://127.0.0.1:$MixedPort" }
+            $info = Invoke-RestMethod @args2
+            $b = [Convert]::FromBase64String($info.config.client_id)
+            if ($b.Length -ge 3) { $reserved = @([int]$b[0], [int]$b[1], [int]$b[2]) }
+        } catch { }
+
+        Save-WarpProfile -Path $WarpFile -WarpData ([PSCustomObject]@{
+            Enabled    = $true
+            PrivateKey = $priv
+            PublicKey  = $pub
+            Ip         = $v4
+            Reserved   = $reserved
+        })
+        return $true
+    } catch {
+        Write-Host "      [!] WARP setup skipped: $($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    } finally {
+        $env:HTTPS_PROXY = $savedHttps; $env:HTTP_PROXY = $savedHttp
+    }
+}
+
 function Show-ProviderMenu {
     param([array]$Providers)
 
@@ -645,7 +819,13 @@ Start-Sleep -Milliseconds 600
 $providers = Get-Providers -Path $ProvidersFile
 $providers = Show-ProviderMenu -Providers $providers
 Save-Providers -Path $ProvidersFile -Providers $providers
-Build-Config -Providers $providers -ConfigPath $ConfigFile -Port $MixedPort
+
+Write-Host "`n[5b/6] Registering Cloudflare WARP outbound (optional)..." -ForegroundColor Cyan
+if (Install-Warp) { Write-Host "[OK] WARP profile ready." -ForegroundColor Green }
+else { Write-Host "      Will retry through the tunnel after launch." -ForegroundColor DarkGray }
+Start-Sleep -Seconds 2
+
+Build-Config -Providers $providers -ConfigPath $ConfigFile -Port $MixedPort -WarpPath $WarpFile
 
 # ---------------------------------------------------------------------------
 # Step 6: Startup automation linking + launch execution
@@ -666,6 +846,17 @@ try {
 
 Start-Sleep -Seconds 3
 
+if (-not (Test-Path $WarpFile)) {
+    Write-Host "[*] WARP direct registration failed; retrying through the tunnel (can take ~30s)..." -ForegroundColor Yellow
+    Start-Sleep -Seconds 20
+    if (Install-Warp -ViaProxy) {
+        Build-Config -Providers $providers -ConfigPath $ConfigFile -Port $MixedPort -WarpPath $WarpFile
+        # The tray watchdog relaunches the core with the new config within ~10s.
+        Stop-Process -Name "mihomo" -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 12
+    }
+}
+
 # ---------------------------------------------------------------------------
 # FINAL OUTPUT: Configuration & Setup Guide
 # ---------------------------------------------------------------------------
@@ -676,6 +867,11 @@ Write-Host "=========================================================" -Foregrou
 Write-Host " Your background proxy core is now running silently."
 Write-Host " Check your System Tray (bottom right) for the Internet Globe icon."
 Write-Host " Right-click it at any time to open the Web Dashboard and manage servers."
+if (Test-Path $WarpFile) {
+    Write-Host " Cloudflare WARP: ENABLED (Smart-Exit prefers it, falls back to free nodes)." -ForegroundColor Green
+} else {
+    Write-Host " Cloudflare WARP: not set up (free-node pools only)." -ForegroundColor Yellow
+}
 
 Write-Host "`n=========================================================" -ForegroundColor Cyan
 Write-Host "   BROWSER PROXY SETUP GUIDE (ZeroOmega / SwitchyOmega)  " -ForegroundColor Cyan

@@ -11,7 +11,7 @@
     deletes C:\mihomo, and drops the Windows startup hooks cleanly.
 .NOTES
     Author:  Usama Gulzar
-    Version: 1.2.2
+    Version: 1.2.3
     License: MIT
     GitHub:  https://github.com/ugseecs/LiberationDPI
 #>
@@ -20,7 +20,7 @@ param(
     [switch]$Uninstall
 )
 
-$ScriptVersion      = "1.2.2"
+$ScriptVersion      = "1.2.3"
 $MinPSVersion       = [Version]"5.1"
 $ProgressPreference = 'SilentlyContinue'
 
@@ -297,9 +297,9 @@ function Build-Config {
         [void]$providerBlock.AppendLine("    health-check:")
         [void]$providerBlock.AppendLine("      enable: true")
         [void]$providerBlock.AppendLine("      interval: 300")
-        [void]$providerBlock.AppendLine("      timeout: 4000")
+        [void]$providerBlock.AppendLine("      timeout: 6000")
         [void]$providerBlock.AppendLine("      lazy: true")
-        [void]$providerBlock.AppendLine("      url: http://cp.cloudflare.com/generate_204")
+        [void]$providerBlock.AppendLine("      url: https://www.gstatic.com/generate_204")
         [void]$useBlock.AppendLine("      - $key")
     }
 
@@ -338,7 +338,7 @@ $($useBlock.ToString().TrimEnd())
     type: url-test
     use:
 $($useBlock.ToString().TrimEnd())
-    url: "http://cp.cloudflare.com/generate_204"
+    url: "https://www.gstatic.com/generate_204"
     interval: 300
     tolerance: 30
     lazy: false
@@ -347,7 +347,7 @@ $($useBlock.ToString().TrimEnd())
     type: fallback
     use:
 $($useBlock.ToString().TrimEnd())
-    url: "http://cp.cloudflare.com/generate_204"
+    url: "https://www.gstatic.com/generate_204"
     interval: 300
     lazy: false
 
@@ -359,10 +359,11 @@ rules:
 
 function Test-ProxyConnection {
     param([int]$Port = 40000)
+    # v1.2.3: PowerShell web request via the HTTP side of the mixed port
+    # (the old curl.exe call fails on some Windows curl builds).
     try {
-        $output = & curl.exe -s -o "$env:TEMP\null.tmp" -w "%{http_code}" -x "socks5h://127.0.0.1:$Port" --connect-timeout 6 "https://www.google.com"
-        Remove-Item "$env:TEMP\null.tmp" -Force -ErrorAction SilentlyContinue
-        return ($output -match "200")
+        $r = Invoke-WebRequest -Uri "https://www.gstatic.com/generate_204" -Proxy "http://127.0.0.1:$Port" -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+        return ($r.StatusCode -eq 204 -or $r.StatusCode -eq 200)
     } catch { return $false }
 }
 

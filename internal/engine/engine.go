@@ -80,6 +80,7 @@ type Engine struct {
 	op        sync.Mutex // serializes start/stop/apply/diagnose
 	scan      scanState
 	exitKind  string      // "warp" | "public": the last exit seen, to notice switches
+	soon      *time.Timer // pending ApplySoon
 	applies   []time.Time // recent apply() starts, to stop restart loops
 	holdUntil time.Time   // apply() is refused until then after a restart storm
 
@@ -243,6 +244,18 @@ func (e *Engine) Apply(ctx context.Context) error {
 	e.op.Lock()
 	defer e.op.Unlock()
 	return e.apply(ctx)
+}
+
+// ApplySoon restarts the engine shortly from now. Calls made in quick
+// succession (removing several sites in a row) are merged into one restart,
+// so the connection isn't cut for every click.
+func (e *Engine) ApplySoon() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.soon != nil {
+		e.soon.Stop()
+	}
+	e.soon = time.AfterFunc(1500*time.Millisecond, func() { _ = e.Apply(context.Background()) })
 }
 
 // Retry clears any restart-loop pause and restarts everything now.

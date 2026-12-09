@@ -3,7 +3,6 @@
 package server
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
@@ -370,7 +369,7 @@ func (s *Server) updateSettings(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if reapply {
-		go func() { _ = s.E.Apply(context.Background()) }()
+		s.E.ApplySoon()
 	}
 	return nil, nil
 }
@@ -498,7 +497,7 @@ func (s *Server) sites(r *http.Request) (any, error) {
 	case "hide", "show", "hide_open", "show_all":
 		return nil, nil // view-only change: no need to rebuild the engine
 	}
-	go func() { _ = s.E.Apply(context.Background()) }()
+	s.E.ApplySoon()
 	return nil, nil
 }
 
@@ -549,6 +548,6 @@ func (s *Server) providers(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	go func() { _ = s.E.Apply(context.Background()) }()
+	s.E.ApplySoon()
 	return nil, nil
 }

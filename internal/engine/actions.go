@@ -134,7 +134,7 @@ func (e *Engine) Diagnose(ctx context.Context, raw string, add bool) (*Diagnosis
 			if hosts := e.scanHosts(ctx, domain, strategy); len(hosts) > 0 {
 				d.Related = e.discoverLocked(ctx, hosts, true, strategy, domain)
 			}
-			go func() { _ = e.Apply(context.Background()) }()
+			e.ApplySoon()
 		}
 	}
 	return d, nil

@@ -314,7 +314,7 @@ func (e *Engine) Related(ctx context.Context, raw string, add bool) ([]RelatedRe
 	}
 	res := e.discoverLocked(ctx, hosts, add, s.DesyncStrategy, domain)
 	if add && countAdded(res) > 0 {
-		go func() { _ = e.Apply(context.Background()) }()
+		e.ApplySoon()
 	}
 	return res, nil
 }
@@ -371,7 +371,7 @@ capture:
 	defer e.restoreDesync()
 	res := e.discoverLocked(ctx, hosts, add, e.Store.Get().DesyncStrategy, "")
 	if add && countAdded(res) > 0 {
-		go func() { _ = e.Apply(context.Background()) }()
+		e.ApplySoon()
 	}
 	return res, len(hosts), nil
 }

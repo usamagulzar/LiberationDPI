@@ -1,0 +1,641 @@
+# LiberationDPI site catalog.
+# Format: "# Category" starts a group; each line is  domain | Display name
+# The app tests the ones you tick on YOUR connection and only adds the blocked ones.
+
+# Social media
+facebook.com | Facebook
+instagram.com | Instagram
+x.com | X (Twitter)
+twitter.com | Twitter
+threads.net | Threads
+tiktok.com | TikTok
+snapchat.com | Snapchat
+reddit.com | Reddit
+pinterest.com | Pinterest
+tumblr.com | Tumblr
+linkedin.com | LinkedIn
+quora.com | Quora
+bsky.app | Bluesky
+mastodon.social | Mastodon
+truthsocial.com | Truth Social
+vk.com | VK
+ok.ru | Odnoklassniki
+weibo.com | Weibo
+line.me | LINE
+clubhouse.com | Clubhouse
+nextdoor.com | Nextdoor
+flickr.com | Flickr
+imgur.com | Imgur
+9gag.com | 9GAG
+gab.com | Gab
+parler.com | Parler
+koo.in | Koo
+sharechat.com | ShareChat
+
+# Messaging and calls
+telegram.org | Telegram
+web.telegram.org | Telegram Web
+whatsapp.com | WhatsApp
+signal.org | Signal
+discord.com | Discord
+viber.com | Viber
+skype.com | Skype
+zoom.us | Zoom
+slack.com | Slack
+messenger.com | Messenger
+wechat.com | WeChat
+kakao.com | KakaoTalk
+element.io | Element (Matrix)
+matrix.org | Matrix
+threema.ch | Threema
+wire.com | Wire
+meet.google.com | Google Meet
+teams.microsoft.com | Microsoft Teams
+imo.im | imo
+protonmail.com | Proton Mail
+proton.me | Proton
+tutanota.com | Tuta Mail
+tuta.com | Tuta
+
+# Video and streaming
+youtube.com | YouTube
+youtu.be | YouTube short links
+twitch.tv | Twitch
+vimeo.com | Vimeo
+dailymotion.com | Dailymotion
+netflix.com | Netflix
+primevideo.com | Prime Video
+disneyplus.com | Disney+
+hulu.com | Hulu
+max.com | Max
+hbomax.com | HBO Max
+peacocktv.com | Peacock
+paramountplus.com | Paramount+
+crunchyroll.com | Crunchyroll
+bilibili.com | Bilibili
+rumble.com | Rumble
+odysee.com | Odysee
+bitchute.com | BitChute
+kick.com | Kick
+tv.apple.com | Apple TV+
+plex.tv | Plex
+pluto.tv | Pluto TV
+tubitv.com | Tubi
+viki.com | Viki
+iq.com | iQIYI
+niconico.jp | Niconico
+vevo.com | Vevo
+ted.com | TED
+
+# Music and audio
+spotify.com | Spotify
+soundcloud.com | SoundCloud
+music.apple.com | Apple Music
+deezer.com | Deezer
+tidal.com | Tidal
+pandora.com | Pandora
+last.fm | Last.fm
+bandcamp.com | Bandcamp
+audiomack.com | Audiomack
+mixcloud.com | Mixcloud
+music.youtube.com | YouTube Music
+genius.com | Genius
+audible.com | Audible
+anghami.com | Anghami
+napster.com | Napster
+radio.garden | Radio Garden
+tunein.com | TuneIn
+podbean.com | Podbean
+castbox.fm | Castbox
+pocketcasts.com | Pocket Casts
+
+# News (international)
+bbc.com | BBC
+bbc.co.uk | BBC UK
+cnn.com | CNN
+nytimes.com | New York Times
+washingtonpost.com | Washington Post
+theguardian.com | The Guardian
+reuters.com | Reuters
+apnews.com | Associated Press
+bloomberg.com | Bloomberg
+wsj.com | Wall Street Journal
+ft.com | Financial Times
+economist.com | The Economist
+foxnews.com | Fox News
+nbcnews.com | NBC News
+abcnews.go.com | ABC News
+cbsnews.com | CBS News
+usatoday.com | USA Today
+huffpost.com | HuffPost
+buzzfeed.com | BuzzFeed
+vice.com | VICE
+vox.com | Vox
+time.com | TIME
+newsweek.com | Newsweek
+independent.co.uk | The Independent
+telegraph.co.uk | The Telegraph
+dailymail.co.uk | Daily Mail
+thesun.co.uk | The Sun
+politico.com | Politico
+axios.com | Axios
+theatlantic.com | The Atlantic
+newyorker.com | The New Yorker
+forbes.com | Forbes
+businessinsider.com | Business Insider
+cnbc.com | CNBC
+dw.com | Deutsche Welle
+france24.com | France 24
+rfi.fr | RFI
+lemonde.fr | Le Monde
+spiegel.de | Der Spiegel
+elpais.com | El Pais
+euronews.com | Euronews
+voanews.com | Voice of America
+rferl.org | Radio Free Europe
+rfa.org | Radio Free Asia
+amnesty.org | Amnesty International
+hrw.org | Human Rights Watch
+cpj.org | Committee to Protect Journalists
+rsf.org | Reporters Without Borders
+globalvoices.org | Global Voices
+theintercept.com | The Intercept
+propublica.org | ProPublica
+medium.com | Medium
+substack.com | Substack
+wikileaks.org | WikiLeaks
+
+# News (Middle East, Asia, Africa)
+aljazeera.com | Al Jazeera
+aljazeera.net | Al Jazeera Arabic
+alarabiya.net | Al Arabiya
+middleeasteye.net | Middle East Eye
+trtworld.com | TRT World
+timesofisrael.com | Times of Israel
+haaretz.com | Haaretz
+dawn.com | Dawn (Pakistan)
+thenews.com.pk | The News (Pakistan)
+tribune.com.pk | Express Tribune
+geo.tv | Geo News
+arynews.tv | ARY News
+samaa.tv | Samaa
+thehindu.com | The Hindu
+ndtv.com | NDTV
+hindustantimes.com | Hindustan Times
+scroll.in | Scroll
+thewire.in | The Wire
+thedailystar.net | The Daily Star (Bangladesh)
+irrawaddy.com | The Irrawaddy
+scmp.com | South China Morning Post
+nikkei.com | Nikkei
+japantimes.co.jp | Japan Times
+koreaherald.com | Korea Herald
+straitstimes.com | Straits Times
+bangkokpost.com | Bangkok Post
+iranintl.com | Iran International
+radiofarda.com | Radio Farda
+meduza.io | Meduza
+moscowtimes.com | The Moscow Times
+novayagazeta.eu | Novaya Gazeta Europe
+currenttime.tv | Current Time
+kyivindependent.com | Kyiv Independent
+ukrinform.net | Ukrinform
+allafrica.com | AllAfrica
+nation.africa | Daily Nation
+news24.com | News24
+dailymaverick.co.za | Daily Maverick
+premiumtimesng.com | Premium Times
+
+# Search engines and reference
+google.com | Google
+bing.com | Bing
+duckduckgo.com | DuckDuckGo
+yahoo.com | Yahoo
+yandex.com | Yandex
+baidu.com | Baidu
+brave.com | Brave Search
+startpage.com | Startpage
+ecosia.org | Ecosia
+kagi.com | Kagi
+searx.be | SearXNG
+wikipedia.org | Wikipedia
+wikimedia.org | Wikimedia
+wiktionary.org | Wiktionary
+archive.org | Internet Archive
+web.archive.org | Wayback Machine
+archive.ph | archive.today
+britannica.com | Britannica
+wolframalpha.com | Wolfram Alpha
+scholar.google.com | Google Scholar
+translate.google.com | Google Translate
+deepl.com | DeepL
+maps.google.com | Google Maps
+openstreetmap.org | OpenStreetMap
+stackoverflow.com | Stack Overflow
+stackexchange.com | Stack Exchange
+goodreads.com | Goodreads
+imdb.com | IMDb
+rottentomatoes.com | Rotten Tomatoes
+
+# AI tools
+openai.com | OpenAI
+chatgpt.com | ChatGPT
+claude.ai | Claude
+anthropic.com | Anthropic
+gemini.google.com | Gemini
+copilot.microsoft.com | Copilot
+perplexity.ai | Perplexity
+huggingface.co | Hugging Face
+midjourney.com | Midjourney
+character.ai | Character.AI
+poe.com | Poe
+mistral.ai | Mistral
+deepseek.com | DeepSeek
+x.ai | xAI
+grok.com | Grok
+stability.ai | Stability AI
+runwayml.com | Runway
+elevenlabs.io | ElevenLabs
+suno.com | Suno
+replicate.com | Replicate
+civitai.com | Civitai
+kaggle.com | Kaggle
+colab.research.google.com | Google Colab
+notion.so | Notion
+canva.com | Canva
+grammarly.com | Grammarly
+quillbot.com | QuillBot
+otter.ai | Otter
+
+# Developer and tech
+github.com | GitHub
+githubusercontent.com | GitHub content
+gitlab.com | GitLab
+bitbucket.org | Bitbucket
+gitea.com | Gitea
+codeberg.org | Codeberg
+npmjs.com | npm
+pypi.org | PyPI
+crates.io | crates.io
+rubygems.org | RubyGems
+docker.com | Docker
+hub.docker.com | Docker Hub
+ghcr.io | GitHub Container Registry
+golang.org | Go
+go.dev | Go (go.dev)
+rust-lang.org | Rust
+python.org | Python
+nodejs.org | Node.js
+kernel.org | Linux Kernel
+ubuntu.com | Ubuntu
+debian.org | Debian
+archlinux.org | Arch Linux
+fedoraproject.org | Fedora
+developer.mozilla.org | MDN
+developer.android.com | Android Developers
+developer.apple.com | Apple Developer
+cloud.google.com | Google Cloud
+aws.amazon.com | AWS
+azure.microsoft.com | Azure
+cloudflare.com | Cloudflare
+vercel.com | Vercel
+netlify.com | Netlify
+heroku.com | Heroku
+digitalocean.com | DigitalOcean
+firebase.google.com | Firebase
+replit.com | Replit
+codepen.io | CodePen
+jsfiddle.net | JSFiddle
+dev.to | DEV Community
+hashnode.com | Hashnode
+news.ycombinator.com | Hacker News
+slashdot.org | Slashdot
+techcrunch.com | TechCrunch
+theverge.com | The Verge
+arstechnica.com | Ars Technica
+wired.com | Wired
+engadget.com | Engadget
+gsmarena.com | GSMArena
+xda-developers.com | XDA
+fdroid.org | F-Droid
+sourceforge.net | SourceForge
+jetbrains.com | JetBrains
+code.visualstudio.com | VS Code
+unpkg.com | unpkg
+cdnjs.com | cdnjs
+jsdelivr.net | jsDelivr
+cdn.jsdelivr.net | jsDelivr CDN
+fonts.googleapis.com | Google Fonts
+ajax.googleapis.com | Google Hosted Libraries
+play.google.com | Google Play
+apps.apple.com | App Store
+store.steampowered.com | Steam Store
+
+# Privacy, VPN and security
+torproject.org | Tor Project
+bridges.torproject.org | Tor Bridges
+snowflake.torproject.org | Tor Snowflake
+protonvpn.com | Proton VPN
+mullvad.net | Mullvad
+nordvpn.com | NordVPN
+expressvpn.com | ExpressVPN
+surfshark.com | Surfshark
+windscribe.com | Windscribe
+privateinternetaccess.com | Private Internet Access
+cyberghostvpn.com | CyberGhost
+tunnelbear.com | TunnelBear
+psiphon.ca | Psiphon
+getlantern.org | Lantern
+wireguard.com | WireGuard
+openvpn.net | OpenVPN
+outline.network | Outline VPN
+getoutline.org | Outline
+eff.org | EFF
+privacyguides.org | Privacy Guides
+privacytools.io | PrivacyTools
+bitwarden.com | Bitwarden
+1password.com | 1Password
+lastpass.com | LastPass
+keepass.info | KeePass
+veracrypt.fr | VeraCrypt
+haveibeenpwned.com | Have I Been Pwned
+virustotal.com | VirusTotal
+malwarebytes.com | Malwarebytes
+kaspersky.com | Kaspersky
+ooni.org | OONI
+citizenlab.ca | Citizen Lab
+greatfire.org | GreatFire
+freedomhouse.org | Freedom House
+
+# Cloud, files and email
+drive.google.com | Google Drive
+docs.google.com | Google Docs
+dropbox.com | Dropbox
+onedrive.live.com | OneDrive
+mega.nz | MEGA
+box.com | Box
+icloud.com | iCloud
+wetransfer.com | WeTransfer
+mediafire.com | MediaFire
+pcloud.com | pCloud
+sync.com | Sync
+gmail.com | Gmail
+mail.google.com | Gmail (web)
+outlook.com | Outlook
+outlook.live.com | Outlook.com
+mail.yahoo.com | Yahoo Mail
+zoho.com | Zoho
+fastmail.com | Fastmail
+gmx.com | GMX
+mail.ru | Mail.ru
+yandex.ru | Yandex RU
+telegra.ph | Telegraph
+pastebin.com | Pastebin
+paste.ee | Paste.ee
+transfer.sh | transfer.sh
+
+# Shopping and marketplaces
+amazon.com | Amazon
+ebay.com | eBay
+aliexpress.com | AliExpress
+alibaba.com | Alibaba
+taobao.com | Taobao
+temu.com | Temu
+shein.com | Shein
+etsy.com | Etsy
+walmart.com | Walmart
+target.com | Target
+bestbuy.com | Best Buy
+shopify.com | Shopify
+wish.com | Wish
+olx.com | OLX
+daraz.pk | Daraz
+flipkart.com | Flipkart
+mercadolibre.com | MercadoLibre
+rakuten.com | Rakuten
+zalando.com | Zalando
+ikea.com | IKEA
+booking.com | Booking.com
+airbnb.com | Airbnb
+expedia.com | Expedia
+tripadvisor.com | Tripadvisor
+skyscanner.com | Skyscanner
+uber.com | Uber
+careem.com | Careem
+grab.com | Grab
+doordash.com | DoorDash
+
+# Finance, crypto and payments
+paypal.com | PayPal
+stripe.com | Stripe
+wise.com | Wise
+payoneer.com | Payoneer
+westernunion.com | Western Union
+revolut.com | Revolut
+coinbase.com | Coinbase
+binance.com | Binance
+kraken.com | Kraken
+bybit.com | Bybit
+okx.com | OKX
+kucoin.com | KuCoin
+bitfinex.com | Bitfinex
+gemini.com | Gemini Exchange
+coingecko.com | CoinGecko
+coinmarketcap.com | CoinMarketCap
+tradingview.com | TradingView
+etherscan.io | Etherscan
+blockchain.com | Blockchain.com
+bitcoin.org | Bitcoin
+ethereum.org | Ethereum
+metamask.io | MetaMask
+uniswap.org | Uniswap
+opensea.io | OpenSea
+investing.com | Investing.com
+finance.yahoo.com | Yahoo Finance
+marketwatch.com | MarketWatch
+robinhood.com | Robinhood
+upwork.com | Upwork
+fiverr.com | Fiverr
+freelancer.com | Freelancer
+toptal.com | Toptal
+
+# Gaming
+steampowered.com | Steam
+steamcommunity.com | Steam Community
+epicgames.com | Epic Games
+roblox.com | Roblox
+minecraft.net | Minecraft
+ea.com | EA
+origin.com | Origin
+ubisoft.com | Ubisoft
+battle.net | Battle.net
+blizzard.com | Blizzard
+riotgames.com | Riot Games
+leagueoflegends.com | League of Legends
+playvalorant.com | Valorant
+xbox.com | Xbox
+playstation.com | PlayStation
+nintendo.com | Nintendo
+gog.com | GOG
+itch.io | itch.io
+humblebundle.com | Humble Bundle
+fortnite.com | Fortnite
+pubg.com | PUBG
+supercell.com | Supercell
+garena.com | Garena
+genshin.hoyoverse.com | Genshin Impact
+hoyoverse.com | HoYoverse
+nexusmods.com | Nexus Mods
+curseforge.com | CurseForge
+ign.com | IGN
+gamespot.com | GameSpot
+polygon.com | Polygon
+kotaku.com | Kotaku
+opgg.com | OP.GG
+
+# Education and learning
+coursera.org | Coursera
+edx.org | edX
+udemy.com | Udemy
+khanacademy.org | Khan Academy
+duolingo.com | Duolingo
+codecademy.com | Codecademy
+freecodecamp.org | freeCodeCamp
+leetcode.com | LeetCode
+hackerrank.com | HackerRank
+w3schools.com | W3Schools
+geeksforgeeks.org | GeeksforGeeks
+brilliant.org | Brilliant
+mit.edu | MIT
+ocw.mit.edu | MIT OpenCourseWare
+stanford.edu | Stanford
+harvard.edu | Harvard
+researchgate.net | ResearchGate
+academia.edu | Academia.edu
+arxiv.org | arXiv
+jstor.org | JSTOR
+sci-hub.se | Sci-Hub
+sci-hub.ru | Sci-Hub (ru)
+sciencedirect.com | ScienceDirect
+springer.com | Springer
+nature.com | Nature
+science.org | Science
+ieee.org | IEEE
+ieeexplore.ieee.org | IEEE Xplore
+acm.org | ACM
+dl.acm.org | ACM Digital Library
+pubmed.ncbi.nlm.nih.gov | PubMed
+semanticscholar.org | Semantic Scholar
+scribd.com | Scribd
+slideshare.net | SlideShare
+coursehero.com | Course Hero
+chegg.com | Chegg
+turnitin.com | Turnitin
+zotero.org | Zotero
+overleaf.com | Overleaf
+libgen.is | Library Genesis
+libgen.rs | Library Genesis (rs)
+z-lib.io | Z-Library
+annas-archive.org | Anna's Archive
+gutenberg.org | Project Gutenberg
+openlibrary.org | Open Library
+
+# Books, comics and creative
+wattpad.com | Wattpad
+archiveofourown.org | Archive of Our Own
+fanfiction.net | FanFiction.net
+webtoons.com | WEBTOON
+mangadex.org | MangaDex
+myanimelist.net | MyAnimeList
+anilist.co | AniList
+deviantart.com | DeviantArt
+behance.net | Behance
+dribbble.com | Dribbble
+artstation.com | ArtStation
+pixiv.net | pixiv
+unsplash.com | Unsplash
+pexels.com | Pexels
+pixabay.com | Pixabay
+shutterstock.com | Shutterstock
+gettyimages.com | Getty Images
+figma.com | Figma
+adobe.com | Adobe
+patreon.com | Patreon
+ko-fi.com | Ko-fi
+buymeacoffee.com | Buy Me a Coffee
+gumroad.com | Gumroad
+kickstarter.com | Kickstarter
+gofundme.com | GoFundMe
+change.org | Change.org
+
+# Religion and community
+quran.com | Quran.com
+islamqa.info | IslamQA
+sunnah.com | Sunnah.com
+muslimpro.com | Muslim Pro
+almaany.com | Almaany
+bible.com | YouVersion Bible
+biblegateway.com | Bible Gateway
+
+# Health and science
+who.int | World Health Organization
+cdc.gov | CDC
+nih.gov | NIH
+mayoclinic.org | Mayo Clinic
+webmd.com | WebMD
+healthline.com | Healthline
+medlineplus.gov | MedlinePlus
+drugs.com | Drugs.com
+nasa.gov | NASA
+esa.int | ESA
+nationalgeographic.com | National Geographic
+scientificamerican.com | Scientific American
+newscientist.com | New Scientist
+ourworldindata.org | Our World in Data
+statista.com | Statista
+
+# Government and international organizations
+un.org | United Nations
+unhcr.org | UNHCR
+unicef.org | UNICEF
+worldbank.org | World Bank
+imf.org | IMF
+europa.eu | European Union
+state.gov | US State Department
+whitehouse.gov | White House
+gov.uk | UK Government
+canada.ca | Canada
+australia.gov.au | Australia
+icrc.org | Red Cross
+redcross.org | American Red Cross
+msf.org | Doctors Without Borders
+transparency.org | Transparency International
+icj-cij.org | International Court of Justice
+icc-cpi.int | International Criminal Court
+
+# Sports
+espn.com | ESPN
+bleacherreport.com | Bleacher Report
+skysports.com | Sky Sports
+goal.com | Goal
+fifa.com | FIFA
+uefa.com | UEFA
+premierleague.com | Premier League
+nba.com | NBA
+nfl.com | NFL
+mlb.com | MLB
+formula1.com | Formula 1
+olympics.com | Olympics
+cricbuzz.com | Cricbuzz
+espncricinfo.com | ESPNcricinfo
+icc-cricket.com | ICC Cricket
+pcb.com.pk | PCB
+bcci.tv | BCCI
+sofascore.com | SofaScore
+flashscore.com | Flashscore
+transfermarkt.com | Transfermarkt
+fotmob.com | FotMob
+strava.com | Strava
+ufc.com | UFC
+wwe.com | WWE
+atptour.com | ATP Tour

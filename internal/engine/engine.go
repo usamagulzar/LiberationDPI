@@ -76,7 +76,8 @@ type Engine struct {
 	Notify  func(title, text string, warn bool)
 	Changed func() // status changed (tray refresh)
 
-	op sync.Mutex // serializes start/stop/apply/diagnose
+	op   sync.Mutex // serializes start/stop/apply/diagnose
+	scan scanState
 
 	mu         sync.Mutex
 	st         Status

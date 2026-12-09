@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/usamagulzar/liberationdpi/internal/catalog"
 	"github.com/usamagulzar/liberationdpi/internal/desync"
 	"github.com/usamagulzar/liberationdpi/internal/engine"
 	"github.com/usamagulzar/liberationdpi/internal/settings"
@@ -138,6 +139,21 @@ func (s *Server) routes() http.Handler {
 		res, n, err := s.E.Learn(r.Context(), in.Seconds, true)
 		return map[string]any{"results": res, "seen": n}, err
 	})
+	api("/api/catalog", func(*http.Request) (any, error) {
+		return map[string]any{"categories": catalog.All(), "have": s.E.Sites()}, nil
+	})
+	api("/api/catalog/scan", func(r *http.Request) (any, error) {
+		var in struct {
+			Domains []string `json:"domains"`
+			Add     bool     `json:"add"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.E.StartScan(in.Domains, in.Add)
+	})
+	api("/api/catalog/status", func(*http.Request) (any, error) { return s.E.ScanStatus(), nil })
+	api("/api/catalog/cancel", func(*http.Request) (any, error) { s.E.CancelScan(); return nil, nil })
 	api("/api/autotune", func(r *http.Request) (any, error) {
 		var in struct {
 			Extra []string `json:"extra"`

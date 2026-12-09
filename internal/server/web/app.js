@@ -58,6 +58,7 @@ function show(p) {
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("active", s.id === "page-" + p));
   if (p === "exits") loadExits();
   if (p === "logs") loadLogs();
+  if (p === "catalog") loadCatalog().catch((e) => toast(e.message, true));
 }
 
 // ---------- state ----------
@@ -409,3 +410,142 @@ setInterval(() => {
   refresh();
   if (page === "logs") loadLogs();
 }, 3000);
+
+// ---------- catalog ----------
+const cat = { cats: [], have: new Set(), sel: new Set(), verdict: new Map(), tags: new Map(), poll: null };
+const catVerdictLabel = { open: ["open", ""], desync: ["desync", "ok"], tunnel: ["tunnel", "ok"], unreachable: ["unreachable", "bad"] };
+
+async function loadCatalog() {
+  if (cat.cats.length) return renderCatalog();
+  const r = await api("/api/catalog");
+  cat.cats = r.categories || [];
+  cat.have = new Set((r.have || []).map((s) => s.domain));
+  renderCatalog();
+  const st = await api("/api/catalog/status");
+  if (st.running) watchScan();
+}
+
+function catVisible(site, c, q) {
+  if ($("catHide").checked && cat.have.has(site.domain)) return false;
+  return !q || site.domain.includes(q) || site.name.toLowerCase().includes(q) || c.name.toLowerCase().includes(q);
+}
+
+function catUpdateCount() {
+  $("catCount").textContent = cat.sel.size + " selected";
+  $("catScan").disabled = cat.sel.size === 0;
+}
+
+function setTag(domain) {
+  const el = cat.tags.get(domain);
+  if (!el) return;
+  const v = cat.verdict.get(domain);
+  if (!v) { el.textContent = ""; el.className = "tag"; el.hidden = true; return; }
+  const [t, cls] = catVerdictLabel[v] || [v, ""];
+  el.hidden = false;
+  el.textContent = t;
+  el.className = "tag " + cls;
+}
+
+function renderCatalog() {
+  const q = $("catSearch").value.trim().toLowerCase();
+  const list = clear($("catList"));
+  cat.tags.clear();
+  const open = q ? true : false;
+  for (const c of cat.cats) {
+    const sites = c.sites.filter((s) => catVisible(s, c, q));
+    if (!sites.length) continue;
+    const head = h("input", { type: "checkbox", title: "Select this category" });
+    const sync = () => { head.checked = sites.every((s) => cat.sel.has(s.domain)); };
+    head.addEventListener("click", (e) => e.stopPropagation());
+    head.addEventListener("change", () => {
+      for (const s of sites) head.checked ? cat.sel.add(s.domain) : cat.sel.delete(s.domain);
+      grid.querySelectorAll("input").forEach((i) => (i.checked = head.checked));
+      catUpdateCount();
+    });
+    const grid = h("div", { class: "sitegrid" }, sites.map((s) => {
+      const tag = h("span", { class: "tag", hidden: "" });
+      cat.tags.set(s.domain, tag);
+      const cb = h("input", { type: "checkbox", checked: cat.sel.has(s.domain) });
+      cb.addEventListener("change", () => { cb.checked ? cat.sel.add(s.domain) : cat.sel.delete(s.domain); sync(); catUpdateCount(); });
+      setTag(s.domain);
+      return h("label", { class: cat.have.has(s.domain) ? "have" : "", title: s.domain }, cb,
+        h("span", { class: "nm" }, s.name), cat.have.has(s.domain) ? h("span", { class: "tag ok" }, "in list") : tag);
+    }));
+    sync();
+    list.append(h("details", open ? { open: "" } : {}, h("summary", {}, head, c.name, h("span", { class: "n" }, sites.length + " sites")), grid));
+  }
+  if (!list.firstChild) list.append(h("p", { class: "muted" }, "Nothing matches."));
+  catUpdateCount();
+}
+
+function visibleDomains() {
+  const q = $("catSearch").value.trim().toLowerCase();
+  const out = [];
+  for (const c of cat.cats) for (const s of c.sites) if (catVisible(s, c, q)) out.push(s.domain);
+  return out;
+}
+
+function catSummary(st) {
+  const out = clear($("catSum"));
+  if (!st.results || !st.results.length) return;
+  const by = (v) => st.results.filter((x) => x.verdict === v);
+  const found = st.results.filter((x) => x.added || x.verdict === "desync" || x.verdict === "tunnel");
+  out.append(h("div", { class: "result" },
+    h("div", {}, h("b", {}, found.length + " blocked"), " · " + by("open").length + " open · " + by("unreachable").length + " unreachable" +
+      (st.covered && st.covered.length ? " · " + st.covered.length + " already in your list" : "") +
+      (st.added ? " · " + st.added + " added" : "")),
+    found.length ? h("div", { class: "steps" }, found.map((x) => h("span", { class: "tag " + (x.added ? "ok" : "warn") }, x.domain + " · " + x.verdict))) : null,
+    by("unreachable").length ? h("div", { class: "muted small", style: "margin-top:8px" }, "Unreachable means it failed on every path: the site may be down, or blocked too hard for every exit right now.") : null));
+}
+
+function applyScan(st) {
+  for (const r of st.results || []) {
+    const d = [...cat.tags.keys()].find((k) => k === r.host || k === r.domain) || r.domain;
+    cat.verdict.set(d, r.verdict);
+    if (r.added) cat.have.add(r.domain);
+    setTag(d);
+  }
+  const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+  $("catBar").style.width = pct + "%";
+  $("catMsg").textContent = st.running ? "Testing " + st.done + " / " + st.total + (st.current ? " · now " + st.current : "") : (st.error === "stopped" ? "Stopped at " : "Done: ") + st.done + " / " + st.total + " tested.";
+  catSummary(st);
+}
+
+function watchScan() {
+  clearInterval(cat.poll);
+  $("catProg").hidden = false;
+  $("catScan").hidden = true;
+  $("catStop").hidden = false;
+  const tick = async () => {
+    try {
+      const st = await api("/api/catalog/status");
+      applyScan(st);
+      if (!st.running) {
+        clearInterval(cat.poll);
+        $("catScan").hidden = false;
+        $("catStop").hidden = true;
+        if (st.added) toast(st.added + " blocked site" + (st.added > 1 ? "s" : "") + " added");
+        refresh();
+        if ($("catHide").checked) { /* keep rows visible until the user changes the view */ }
+      }
+    } catch (e) { clearInterval(cat.poll); toast(e.message, true); }
+  };
+  cat.poll = setInterval(tick, 1200);
+  tick();
+}
+
+$("catSearch").addEventListener("input", renderCatalog);
+$("catHide").addEventListener("change", renderCatalog);
+$("catAll").addEventListener("click", () => { visibleDomains().forEach((d) => cat.sel.add(d)); renderCatalog(); });
+$("catNone").addEventListener("click", () => { cat.sel.clear(); renderCatalog(); });
+$("catScan").addEventListener("click", async () => {
+  if (!cat.sel.size) return;
+  cat.verdict.clear();
+  cat.tags.forEach((_, d) => setTag(d));
+  clear($("catSum"));
+  try {
+    await api("/api/catalog/scan", { domains: [...cat.sel], add: $("catAdd").checked });
+    watchScan();
+  } catch (e) { toast(e.message, true); }
+});
+$("catStop").addEventListener("click", () => api("/api/catalog/cancel", {}).catch((e) => toast(e.message, true)));

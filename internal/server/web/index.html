@@ -13,6 +13,7 @@
     <div class="brand"><img src="icon.svg" alt=""><span>LiberationDPI</span></div>
     <button class="nav active" data-page="home">Home</button>
     <button class="nav" data-page="sites">Sites</button>
+    <button class="nav" data-page="catalog">Catalog</button>
     <button class="nav" data-page="exits">Exits</button>
     <button class="nav" data-page="sources">Node sources</button>
     <button class="nav" data-page="settings">Settings</button>
@@ -97,6 +98,29 @@
         </div>
         <div id="tuneOut"></div>
       </div>
+    </section>
+
+    <section class="page" id="page-catalog">
+      <h2>Site catalog</h2>
+      <p class="muted">Tick the sites you care about, then scan. The app tests each one on <b>your</b> connection (direct, then desync, then the tunnel) and adds only the ones that are actually blocked for you. Sites that already open are left alone.</p>
+      <div class="card">
+        <div class="row gap">
+          <input id="catSearch" placeholder="Search sites or categories…" autocomplete="off">
+          <button class="btn" id="catAll">Select shown</button>
+          <button class="btn" id="catNone">Clear</button>
+        </div>
+        <div class="row gap catbar">
+          <label class="check"><input type="checkbox" id="catAdd" checked> Add blocked sites automatically</label>
+          <label class="check"><input type="checkbox" id="catHide" checked> Hide ones already in my list</label>
+          <span class="grow"></span>
+          <span class="muted small" id="catCount">0 selected</span>
+          <button class="btn primary" id="catScan">Scan selected</button>
+          <button class="btn" id="catStop" hidden>Stop</button>
+        </div>
+        <div id="catProg" hidden><div class="bar"><i id="catBar"></i></div><div class="muted small" id="catMsg"></div></div>
+        <div id="catSum"></div>
+      </div>
+      <div id="catList"></div>
     </section>
 
     <section class="page" id="page-exits">

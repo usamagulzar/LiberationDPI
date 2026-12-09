@@ -50,11 +50,17 @@ function msClass(ms) { return !ms ? "none" : ms < 300 ? "good" : ms < 800 ? "mid
 function msText(ms) { return ms ? ms + " ms" : "—"; }
 
 // ---------- navigation ----------
-let page = "home";
+let page = "sites";
+const SETTINGS_TABS = [["settings", "General"], ["exits", "Exits"], ["sources", "Public nodes"], ["logs", "Logs"]];
+SETTINGS_TABS.forEach(([id]) => {
+  const sec = $("page-" + id);
+  sec.prepend(h("div", { class: "subtabs" }, SETTINGS_TABS.map(([pid, label]) => h("button", { class: pid === id ? "on" : "", onclick: () => show(pid) }, label))));
+});
 document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => show(b.dataset.page)));
 function show(p) {
   page = p;
-  document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.page === p));
+  const navKey = SETTINGS_TABS.some(([id]) => id === p) ? "settings" : p;
+  document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.page === navKey));
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("active", s.id === "page-" + p));
   if (p === "exits") loadExits();
   if (p === "logs") loadLogs();
@@ -72,11 +78,6 @@ const PHASE = {
   running: "Protected", degraded: "Degraded", starting: "Starting…", installing: "Installing…",
   stopped: "Off", error: "Needs attention",
 };
-const MODE_HELP = {
-  smart: "Only your listed sites are unblocked. Everything else stays fast and direct.",
-  global: "All traffic goes through the exit. Slower.",
-  off: "Nothing is changed.",
-};
 
 function render() {
   const st = S.status, set = S.settings;
@@ -86,14 +87,10 @@ function render() {
   $("shield").className = "shield " + phase;
   $("phaseTitle").textContent = PHASE[phase] || phase;
   $("phaseMsg").textContent = phase === "running" ? routeSummary(st) : st.message;
+  if (phase === "running" && st.onCommunity) $("phaseMsg").textContent += " · avoid banking and email";
   document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === set.mode));
-  $("modeHelp").textContent = MODE_HELP[set.mode];
   renderBanners();
   renderLadder();
-  $("route").textContent = st.route && st.route.length ? st.route[st.route.length - 1] : "—";
-  $("routeDetail").textContent = st.route && st.route.length
-    ? st.route.join(" → ") + (st.exitDelay ? " · " + st.exitDelay + " ms" : "") + (set.publicNodes && st.nodes ? " · " + st.nodes + " public nodes" : "")
-    : (set.mode === "off" ? "Protection is off." : "Waiting for the engine…");
   renderSites();
   renderSources();
   renderSettings();
@@ -126,10 +123,7 @@ function renderBanners() {
   if (st.phase === "error" && !st.pending && S.settings.mode !== "off") {
     b.append(banner("bad", st.message, h("button", { class: "btn", onclick: (e) => busy(e.target, "Retrying…", () => api("/api/retry", {})) }, "Retry")));
   }
-  for (const w of st.warnings || []) b.append(banner("warn", w));
-  if (st.onCommunity && S.settings.mode !== "off") {
-    b.append(banner("warn", "Using public nodes right now. Avoid banking and email."));
-  }
+  if ((st.warnings || []).length) b.append(banner("warn", st.warnings[st.warnings.length - 1]));
   if (!st.admin && S.platform.full) {
     b.append(banner("info", "No administrator rights: whole-device mode and desync are off."));
   }
@@ -142,20 +136,18 @@ function renderBanners() {
 function renderLadder() {
   const st = S.status, set = S.settings, L = clear($("ladder"));
   const off = set.mode === "off";
-  const desyncSites = (S.sites || []).filter((s) => s.method === "desync").length;
   const last = st.route && st.route.length ? st.route[st.route.length - 1] : "";
+  const desyncN = (S.sites || []).filter((s) => s.method === "desync" && s.status !== "open").length;
   const steps = [
-    { t: "Direct", d: "Your normal connection.", on: !off && set.mode !== "global", s: off ? "off" : set.mode === "global" ? "skipped" : "active" },
-    { t: "Desync", d: "Hides the site name from your ISP. No server.",
-      on: st.desyncRunning, s: !st.desyncAvailable ? "needs Windows x64" : !set.desync ? "off" : st.desyncRunning ? desyncSites + " site(s)" : "idle" },
-    { t: "Cloudflare WARP", d: "Encrypted tunnel via Cloudflare.",
-      on: !off && last.startsWith("WARP"), s: !st.warpReady ? "not set up" : last.startsWith("WARP") ? "in use" : "standby" },
-    { t: "Public nodes", d: "Volunteer servers. Last resort.",
-      on: !off && st.onCommunity, bad: st.onCommunity, s: !set.publicNodes ? "off" : st.onCommunity ? "in use" : st.nodes ? "standby" : "standby" },
+    { t: "Direct", d: "Your normal connection", on: !off && set.mode !== "global" },
+    { t: "Desync", d: "Hides the site name from your ISP. No server.", on: st.desyncRunning, off: !st.desyncAvailable || !set.desync, extra: st.desyncRunning ? desyncN : "" },
+    { t: "WARP", d: "Encrypted tunnel via Cloudflare", on: !off && last.startsWith("WARP"), off: !st.warpReady },
+    { t: "Public nodes", d: "Volunteer servers, last resort", on: !off && st.onCommunity, warn: st.onCommunity, off: !set.publicNodes },
   ];
-  for (const x of steps) {
-    L.append(h("div", { class: "step " + (x.bad ? "bad" : x.on ? "on" : "idle") }, h("div", { class: "t" }, x.t), h("div", { class: "d" }, x.d), h("div", { class: "s" }, "● " + x.s)));
-  }
+  steps.forEach((x, i) => {
+    if (i) L.append(h("span", { class: "sep" }, "›"));
+    L.append(h("span", { class: "pill" + (x.warn ? " warn" : x.on ? " on" : x.off ? " off" : ""), title: x.d + (x.off ? " (off)" : x.on ? " (in use)" : "") }, x.t, x.extra ? " " + x.extra : ""));
+  });
 }
 
 // ---------- mode ----------
@@ -228,9 +220,7 @@ $("btnLearn").addEventListener("click", (e) => {
     } catch (err) { clearInterval(timer); state.textContent = ""; throw err; }
   });
 });
-$("btnQuick").addEventListener("click", (e) => diagnose($("quickDomain"), e.target, $("quickOut")));
 $("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.target, $("diagOut")));
-$("quickDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnQuick").click(); });
 $("siteDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnDiag").click(); });
 $("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", async () => {
   $("speedOut").textContent = "";
@@ -249,10 +239,10 @@ function siteActions(s, extra) {
     onchange: (e) => api("/api/sites", { action: "method", domain: s.domain, method: e.target.value }).then(() => toast("Updated")).catch((er) => toast(er.message, true)),
   }, h("option", { value: "tunnel", selected: s.method === "tunnel" }, "Tunnel"),
     h("option", { value: "desync", selected: s.method === "desync", disabled: !desyncOK }, "Desync"));
-  const act = (label, title, fn) => h("button", { class: "btn sm", title, onclick: fn }, label);
+  const act = (label, title, fn, cls) => h("button", { class: "btn sm ico " + (cls || ""), title, onclick: fn }, label);
   return h("div", { class: "acts" }, sel, extra,
-    open ? act("Hide", "Hide this unblocked site", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
-    act("Remove", "Remove from the list", () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true))));
+    open ? act("Hide", "Hide this unblocked site (restore in Settings)", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
+    act("✕", "Remove from the list", () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true)), "x"));
 }
 
 function siteRow(s, depth, kids) {
@@ -262,12 +252,11 @@ function siteRow(s, depth, kids) {
   const caret = kids && kids.length
     ? h("button", { class: "caret" + (tree.closed.has(s.domain) ? "" : " open"), title: "Show or hide related", onclick: () => { tree.closed.has(s.domain) ? tree.closed.delete(s.domain) : tree.closed.add(s.domain); renderSites(true); } })
     : h("span", { class: "caret none" });
-  const scan = depth === 0 ? h("button", { class: "btn sm", title: "Re-test and look for related domains", onclick: (e) => startSiteScan([s.domain], false, e.target) }, "Scan") : null;
+  const scan = depth === 0 ? h("button", { class: "btn sm ico", title: "Re-test and look for related domains", onclick: (e) => startSiteScan([s.domain], false, e.target) }, "↻") : null;
   return h("div", { class: "trow d" + depth + (s.status === "open" ? " dim" : "") },
     cb, caret,
-    h("span", { class: "dom", title: s.domain }, s.domain),
-    st ? h("span", { class: "tag " + st[1] }, st[0]) : null,
-    s.shared ? h("span", { class: "tag", title: "From the shared list" }, "shared") : null,
+    h("span", { class: "dom", title: s.domain + (s.shared ? " · from the shared list" : "") }, s.domain),
+    st && (s.status === "open" || s.status === "unreachable") ? h("span", { class: "tag " + st[1] }, st[0]) : null,
     kids && kids.length ? h("span", { class: "muted small" }, kids.length + " related") : null,
     h("span", { class: "grow" }),
     siteActions(s, scan));
@@ -276,7 +265,7 @@ function siteRow(s, depth, kids) {
 function treeCount() {
   const n = tree.sel.size;
   $("siteSelCount").textContent = n ? n + " selected" : "Select all";
-  $("btnScanSel").disabled = n === 0;
+  $("btnScan").textContent = n ? "Scan " + n + " selected" : "Scan all";
 }
 
 function renderSites(force) {
@@ -607,7 +596,7 @@ function watchSiteScan() {
   clearInterval(tree.poll);
   $("siteProg").hidden = false;
   $("btnScanStop").hidden = false;
-  for (const id of ["btnScanSel", "btnScanAll"]) $(id).disabled = true;
+  $("btnScan").disabled = true;
   const tick = async () => {
     try {
       const st = await api("/api/catalog/status");
@@ -616,7 +605,7 @@ function watchSiteScan() {
       if (!st.running) {
         clearInterval(tree.poll);
         $("btnScanStop").hidden = true;
-        $("btnScanAll").disabled = false;
+        $("btnScan").disabled = false;
         treeCount();
         await refresh();
         setTimeout(() => { $("siteProg").hidden = true; }, 6000);
@@ -626,8 +615,7 @@ function watchSiteScan() {
   tree.poll = setInterval(tick, 1200);
   tick();
 }
-$("btnScanSel").addEventListener("click", (e) => startSiteScan([...tree.sel], false, e.target));
-$("btnScanAll").addEventListener("click", (e) => startSiteScan([], true, e.target));
+$("btnScan").addEventListener("click", (e) => (tree.sel.size ? startSiteScan([...tree.sel], false, e.target) : startSiteScan([], true, e.target)));
 $("btnScanStop").addEventListener("click", () => api("/api/catalog/cancel", {}).catch((e) => toast(e.message, true)));
 $("btnHideOpen").addEventListener("click", () => api("/api/sites", { action: "hide_open" }).then(() => { toast("Unblocked sites hidden. Restore them in Settings."); refresh(); }).catch((e) => toast(e.message, true)));
 $("siteAll").addEventListener("change", (e) => {

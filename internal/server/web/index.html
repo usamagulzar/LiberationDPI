@@ -11,19 +11,15 @@
 <div class="app">
   <nav class="side">
     <div class="brand"><img src="icon.svg" alt=""><span>LiberationDPI</span></div>
-    <button class="nav active" data-page="home">Home</button>
-    <button class="nav" data-page="sites">Sites</button>
-    <button class="nav" data-page="catalog">Catalog</button>
-    <button class="nav" data-page="exits">Exits</button>
-    <button class="nav" data-page="sources">Public nodes</button>
+    <button class="nav active" data-page="sites">Sites</button>
+    <button class="nav" data-page="catalog">Browse</button>
     <button class="nav" data-page="settings">Settings</button>
-    <button class="nav" data-page="logs">Logs</button>
     <div class="side-foot" id="ver"></div>
   </nav>
   <main>
     <div id="banners"></div>
 
-    <section class="page active" id="page-home">
+    <section class="page active" id="page-sites">
       <div class="hero card">
         <div class="hero-left">
           <div class="shield" id="shield"></div>
@@ -33,58 +29,31 @@
           </div>
         </div>
         <div class="seg" id="modeSeg">
-          <button data-mode="smart">Smart</button>
-          <button data-mode="global">Global</button>
-          <button data-mode="off">Off</button>
+          <button data-mode="smart" title="Only your listed sites are unblocked">Smart</button>
+          <button data-mode="global" title="All traffic goes through the exit">Global</button>
+          <button data-mode="off" title="Nothing is changed">Off</button>
         </div>
       </div>
-      <p class="muted small" id="modeHelp"></p>
+      <div class="pills" id="ladder"></div>
 
-      <h3>Your route</h3>
-      <div class="ladder" id="ladder"></div>
-
-      <div class="grid2">
-        <div class="card">
-          <div class="label">Blocked sites use</div>
-          <div class="big" id="route">—</div>
-          <div class="muted small" id="routeDetail"></div>
-          <div class="row gap">
-            <button class="btn" id="btnSpeed">Speed test</button>
-            <span class="muted" id="speedOut"></span>
-          </div>
-        </div>
-        <div class="card">
-          <div class="label">Add a site</div>
-          <div class="row gap">
-            <input id="quickDomain" placeholder="e.g. x.com" autocomplete="off">
-            <button class="btn primary" id="btnQuick">Test &amp; add</button>
-          </div>
-          <div id="quickOut"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="page" id="page-sites">
-      <h2>Blocked sites</h2>
-      <div class="card row gap">
-        <input id="siteDomain" placeholder="Add a site, e.g. x.com" autocomplete="off">
-        <button class="btn primary" id="btnDiag">Test &amp; add</button>
+      <div class="omni">
+        <input id="siteDomain" placeholder="Add a blocked site: x.com" autocomplete="off">
+        <button class="btn primary" id="btnDiag">Add</button>
       </div>
       <div id="diagOut"></div>
 
       <div class="toolbar">
         <label class="check"><input type="checkbox" id="siteAll"> <span id="siteSelCount">Select all</span></label>
         <span class="grow"></span>
-        <button class="btn" id="btnScanSel" disabled>Scan selected</button>
-        <button class="btn" id="btnScanAll">Scan all</button>
-        <button class="btn" id="btnHideOpen" title="Hide sites that turned out not to be blocked">Hide unblocked</button>
-        <button class="btn" id="btnScanStop" hidden>Stop</button>
+        <button class="btn sm" id="btnHideOpen" title="Hide sites that turned out not to be blocked">Hide unblocked</button>
+        <button class="btn sm primary" id="btnScan">Scan all</button>
+        <button class="btn sm" id="btnScanStop" hidden>Stop</button>
       </div>
       <div id="siteProg" hidden><div class="bar"><i id="siteBar"></i></div><div class="muted small" id="siteMsg"></div></div>
       <div class="tree" id="siteTree"></div>
       <p class="muted small" id="sitesEmpty"></p>
 
-      <details class="adv">
+<details class="adv">
         <summary>Learn from browsing</summary>
         <div class="card">
           <p class="muted small">Press Learn, then open the blocked site. Every domain it uses gets unblocked.</p>
@@ -112,7 +81,7 @@
     </section>
 
     <section class="page" id="page-catalog">
-      <h2>Site catalog</h2>
+      <h2>Browse popular sites</h2>
       <p class="muted">Tick sites and scan. Only the ones blocked on your connection are added.</p>
       <div class="card">
         <div class="row gap">
@@ -132,46 +101,6 @@
         <div id="catSum"></div>
       </div>
       <div id="catList"></div>
-    </section>
-
-    <section class="page" id="page-exits">
-      <h2>Exits</h2>
-      <p class="muted">Automatic uses WARP first. Pin an exit if you prefer.</p>
-      <div class="row gap wrap">
-        <button class="btn primary" id="btnAuto">Use automatic</button>
-        <button class="btn" id="btnFastest">Find fastest</button>
-        <button class="btn" id="btnTestAll">Re-test all</button>
-        <span class="muted" id="exitBusy"></span>
-      </div>
-      <div id="fastOut"></div>
-      <div class="list" id="exitList"></div>
-    </section>
-
-    <section class="page" id="page-sources">
-      <h2>Public nodes</h2>
-      <div class="banner info hidden" id="pnOff"><div class="grow">Public nodes are off. WARP is used alone.</div><button class="btn primary" id="btnPnOn">Allow</button></div>
-      <p class="warnbox">Free servers run by volunteers. Their operators can see which sites you visit. Used only when WARP fails.</p>
-      <div class="row gap wrap">
-        <button class="btn" id="btnTestSrc">Test sources</button>
-        <span class="muted" id="srcBusy"></span>
-      </div>
-      <div class="list" id="srcList"></div>
-      <div class="card">
-        <div class="label">Add a subscription</div>
-        <div class="row gap wrap">
-          <input id="srcName" placeholder="Name">
-          <input id="srcUrl" class="grow" placeholder="https://… (Clash/Mihomo format)">
-          <button class="btn" id="btnAddSrc">Add</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="label">Skip nodes whose name matches (regex)</div>
-        <div class="row gap">
-          <input id="regions" class="grow">
-          <button class="btn" id="btnRegions">Save</button>
-        </div>
-        
-      </div>
     </section>
 
     <section class="page" id="page-settings">
@@ -217,6 +146,48 @@
           <button class="btn" id="btnQuit">Quit</button>
           <button class="btn danger" id="btnUninstall">Uninstall</button>
         </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-exits">
+      <h2>Exits</h2>
+      <p class="muted">Automatic uses WARP first. Pin an exit if you prefer.</p>
+      <div class="row gap wrap">
+        <button class="btn primary" id="btnAuto">Use automatic</button>
+        <button class="btn" id="btnFastest">Find fastest</button>
+        <button class="btn" id="btnTestAll">Re-test all</button>
+        <button class="btn" id="btnSpeed">Speed test</button>
+        <span class="muted" id="speedOut"></span>
+        <span class="muted" id="exitBusy"></span>
+      </div>
+      <div id="fastOut"></div>
+      <div class="list" id="exitList"></div>
+    </section>
+
+    <section class="page" id="page-sources">
+      <h2>Public nodes</h2>
+      <div class="banner info hidden" id="pnOff"><div class="grow">Public nodes are off. WARP is used alone.</div><button class="btn primary" id="btnPnOn">Allow</button></div>
+      <p class="warnbox">Free servers run by volunteers. Their operators can see which sites you visit. Used only when WARP fails.</p>
+      <div class="row gap wrap">
+        <button class="btn" id="btnTestSrc">Test sources</button>
+        <span class="muted" id="srcBusy"></span>
+      </div>
+      <div class="list" id="srcList"></div>
+      <div class="card">
+        <div class="label">Add a subscription</div>
+        <div class="row gap wrap">
+          <input id="srcName" placeholder="Name">
+          <input id="srcUrl" class="grow" placeholder="https://… (Clash/Mihomo format)">
+          <button class="btn" id="btnAddSrc">Add</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">Skip nodes whose name matches (regex)</div>
+        <div class="row gap">
+          <input id="regions" class="grow">
+          <button class="btn" id="btnRegions">Save</button>
+        </div>
+        
       </div>
     </section>
 

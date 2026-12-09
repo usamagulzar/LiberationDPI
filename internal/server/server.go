@@ -42,6 +42,7 @@ type Server struct {
 	token string
 	host  string
 	URL   string
+	ext   *extAPI
 }
 
 const cookieName = "ldpi"
@@ -58,6 +59,7 @@ func Start(e *engine.Engine, h Hooks) (*Server, error) {
 	s.URL = fmt.Sprintf("http://%s/?t=%s", s.host, s.token)
 	srv := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(l)
+	s.startExt()
 	return s, nil
 }
 
@@ -110,6 +112,17 @@ func (s *Server) routes() http.Handler {
 	api("/api/settings", s.updateSettings)
 	api("/api/sites", s.sites)
 	api("/api/providers", s.providers)
+	api("/api/ext", func(*http.Request) (any, error) { return s.extInfo() })
+	api("/api/ext/reset", func(*http.Request) (any, error) { return s.extReset() })
+	api("/api/ext/install", func(*http.Request) (any, error) {
+		out, err := s.extInstall()
+		if err == nil {
+			if m, ok := out.(map[string]string); ok {
+				_ = sysx.OpenFolder(m["folder"])
+			}
+		}
+		return out, err
+	})
 	api("/api/diagnose", func(r *http.Request) (any, error) {
 		var in struct {
 			Domain string `json:"domain"`
@@ -129,14 +142,6 @@ func (s *Server) routes() http.Handler {
 		}
 		res, err := s.E.Related(r.Context(), in.Domain, true)
 		return map[string]any{"results": res}, err
-	})
-	api("/api/learn", func(r *http.Request) (any, error) {
-		var in struct {
-			Seconds int `json:"seconds"`
-		}
-		_ = decode(r, &in)
-		res, n, err := s.E.Learn(r.Context(), in.Seconds, true)
-		return map[string]any{"results": res, "seen": n}, err
 	})
 	api("/api/catalog", func(*http.Request) (any, error) {
 		return map[string]any{"categories": catalog.All(), "have": s.E.Sites()}, nil
@@ -380,6 +385,8 @@ func (s *Server) sites(r *http.Request) (any, error) {
 		Domain  string   `json:"domain"`
 		Domains []string `json:"domains"`
 		Method  string   `json:"method"`
+		Cascade bool     `json:"cascade"` // remove: also remove the children
+		Status  string   `json:"status"`  // remove_status: open | unreachable | desync | tunnel
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -391,7 +398,7 @@ func (s *Server) sites(r *http.Request) (any, error) {
 	}
 	var d string
 	switch in.Action {
-	case "hide_open", "show_all":
+	case "hide_open", "show_all", "remove_many", "remove_all", "remove_status":
 	default:
 		var err error
 		if d, err = settings.NormalizeDomain(in.Domain); err != nil {
@@ -421,6 +428,57 @@ func (s *Server) sites(r *http.Request) (any, error) {
 		switch in.Action {
 		case "hide", "show":
 			setHidden(st, d, in.Action == "hide")
+			return nil
+		case "remove", "remove_many", "remove_all", "remove_status":
+			if in.Action == "remove" || in.Action == "remove_many" {
+				if in.Action == "remove" {
+					in.Domains = []string{d}
+				}
+			}
+			del := map[string]bool{}
+			for _, raw := range in.Domains {
+				if dd, err := settings.NormalizeDomain(raw); err == nil {
+					del[dd] = true
+				}
+			}
+			for dom, x := range current {
+				if in.Action == "remove_all" || (in.Action == "remove_status" && statusOf(x) == in.Status) {
+					del[dom] = true
+				}
+			}
+			if in.Cascade || in.Action == "remove_all" {
+				for dom, x := range current {
+					if x.Parent != "" && del[x.Parent] {
+						del[dom] = true
+					}
+				}
+			}
+			var keep []settings.Site
+			for _, x := range st.Sites {
+				if !del[x.Domain] {
+					keep = append(keep, x)
+				}
+			}
+			st.Sites = keep
+			for dom := range del {
+				if remote[dom] {
+					st.Removed = append(st.Removed, dom)
+				}
+			}
+			// children that stay become main sites on their own
+			for dom, x := range current {
+				if del[dom] || x.Parent == "" || !del[x.Parent] {
+					continue
+				}
+				x.Parent = ""
+				var k2 []settings.Site
+				for _, y := range st.Sites {
+					if y.Domain != dom {
+						k2 = append(k2, y)
+					}
+				}
+				st.Sites = append(k2, x)
+			}
 			return nil
 		case "hide_open":
 			for dom, x := range current {
@@ -463,28 +521,6 @@ func (s *Server) sites(r *http.Request) (any, error) {
 				}
 			}
 			st.Removed = rm
-		case "remove":
-			if remote[d] {
-				st.Removed = append(st.Removed, d)
-			}
-			// children of a removed main site become main sites on their own
-			for i := range st.Sites {
-				if st.Sites[i].Parent == d {
-					st.Sites[i].Parent = ""
-				}
-			}
-			for dom, x := range current {
-				if x.Parent == d {
-					x.Parent = ""
-					var k2 []settings.Site
-					for _, y := range st.Sites {
-						if y.Domain != dom {
-							k2 = append(k2, y)
-						}
-					}
-					st.Sites = append(k2, x)
-				}
-			}
 		default:
 			return errors.New("unknown action")
 		}
@@ -551,3 +587,6 @@ func (s *Server) providers(r *http.Request) (any, error) {
 	s.E.ApplySoon()
 	return nil, nil
 }
+
+// statusOf is a site's scan status, with unscanned sites counting as "".
+func statusOf(x settings.Site) string { return x.Status }

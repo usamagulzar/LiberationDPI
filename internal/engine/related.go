@@ -5,13 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/usamagulzar/liberationdpi/internal/desync"
 	"github.com/usamagulzar/liberationdpi/internal/probe"
@@ -317,61 +314,4 @@ func (e *Engine) Related(ctx context.Context, raw string, add bool) ([]RelatedRe
 		e.ApplySoon()
 	}
 	return res, nil
-}
-
-// Learn records every domain this computer connects to for a while (the
-// user browses the blocked site meanwhile), then classifies and adds the
-// blocked ones. It works best with whole-device mode on, which routes all
-// apps through the engine so their connections are visible.
-func (e *Engine) Learn(ctx context.Context, seconds int, add bool) ([]RelatedResult, int, error) {
-	ctrl := e.controller()
-	if ctrl == nil {
-		return nil, 0, errors.New("engine is not running")
-	}
-	if seconds < 10 {
-		seconds = 10
-	}
-	if seconds > 90 {
-		seconds = 90
-	}
-	self := ""
-	if exe, err := os.Executable(); err == nil {
-		self = strings.ToLower(filepath.Base(exe))
-	}
-	seen := map[string]bool{}
-	var hosts []string
-	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
-	tick := time.NewTicker(700 * time.Millisecond)
-	defer tick.Stop()
-capture:
-	for {
-		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		conns, err := ctrl.Connections(cctx)
-		cancel()
-		if err == nil {
-			for _, c := range conns {
-				if c.Host == "" || seen[c.Host] || strings.ToLower(c.Process) == self {
-					continue
-				}
-				seen[c.Host] = true
-				hosts = append(hosts, c.Host)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil, 0, ctx.Err()
-		case <-tick.C:
-		}
-		if time.Now().After(deadline) {
-			break capture
-		}
-	}
-	e.op.Lock()
-	defer e.op.Unlock()
-	defer e.restoreDesync()
-	res := e.discoverLocked(ctx, hosts, add, e.Store.Get().DesyncStrategy, "")
-	if add && countAdded(res) > 0 {
-		e.ApplySoon()
-	}
-	return res, len(hosts), nil
 }

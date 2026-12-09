@@ -19,6 +19,41 @@ function h(tag, attrs, ...kids) {
 }
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 
+const ICON = {
+  power: '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  scan: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
+  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9 6a10 10 0 0 1-2.6 3.7"/><path d="M6.3 7.4A10 10 0 0 0 3 12c.5 1.500 4 6 9 6a9 9 0 0 0 3.300-.6"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  more: '<circle cx="5" cy="12" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="19" cy="12" r="1.200"/>',
+  tunnel: '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 18v-3"/>',
+  desync: '<path d="M4 8h10"/><path d="M4 16h16"/><path d="m16 5 4 3-4 3"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+};
+const svg = (name) => '<svg class="svg" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[name] || "") + "</svg>";
+const hydrateIcons = (root) => (root || document).querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = svg(el.dataset.icon); });
+// ib builds a small icon button.
+function ib(name, title, onclick, cls) {
+  const b = h("button", { class: "btn sm ib " + (cls || ""), title, "aria-label": title, "data-icon": name, onclick });
+  b.innerHTML = svg(name);
+  return b;
+}
+// ask shows a modal and resolves with the id of the button pressed ("cancel" on Esc).
+function ask(title, text, buttons) {
+  return new Promise((resolve) => {
+    const d = $("dlg");
+    $("dlgTitle").textContent = title;
+    $("dlgText").textContent = text;
+    const row = clear($("dlgBtns"));
+    for (const [id, label, cls] of buttons) row.append(h("button", { class: "btn " + (cls || ""), onclick: () => d.close(id) }, label));
+    d.returnValue = "";
+    d.onclose = () => resolve(d.returnValue || "cancel");
+    d.showModal();
+  });
+}
+
 async function api(path, body) {
   const opt = body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json", "X-LDPI": "1" }, body: JSON.stringify(body),
@@ -40,6 +75,10 @@ function toast(msg, err) {
 }
 
 async function busy(btn, label, fn) {
+  if (btn.classList.contains("ib")) {
+    btn.disabled = true; btn.classList.add("loading");
+    try { return await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.classList.remove("loading"); refresh(); }
+  }
   const old = btn.textContent;
   btn.disabled = true;
   btn.textContent = label;
@@ -50,7 +89,7 @@ function msClass(ms) { return !ms ? "none" : ms < 300 ? "good" : ms < 800 ? "mid
 function msText(ms) { return ms ? ms + " ms" : "—"; }
 
 // ---------- navigation ----------
-let page = "sites";
+let page = "home";
 const SETTINGS_TABS = [["settings", "General"], ["exits", "Exits"], ["sources", "Public nodes"], ["logs", "Logs"]];
 SETTINGS_TABS.forEach(([id]) => {
   const sec = $("page-" + id);
@@ -64,6 +103,7 @@ function show(p) {
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("active", s.id === "page-" + p));
   if (p === "exits") loadExits();
   if (p === "logs") loadLogs();
+  if (p === "settings") loadExt();
   if (p === "catalog") loadCatalog().catch((e) => toast(e.message, true));
 }
 
@@ -82,26 +122,11 @@ const PHASE = {
 function render() {
   const st = S.status, set = S.settings;
   $("ver").textContent = "v" + S.version.replace(/^v/, "");
-  // hero
-  const phase = set.mode === "off" ? "stopped" : st.phase;
-  $("shield").className = "shield " + phase;
-  $("phaseTitle").textContent = PHASE[phase] || phase;
-  $("phaseMsg").textContent = phase === "running" ? routeSummary(st) : st.message;
-  if (phase === "running" && st.onCommunity) $("phaseMsg").textContent += " · avoid banking and email";
-  document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === set.mode));
+  renderHome();
   renderBanners();
-  renderLadder();
   renderSites();
   renderSources();
   renderSettings();
-}
-
-function routeSummary(st) {
-  const parts = [];
-  parts.push(st.tunActive ? "Whole device" : "Browser proxy mode");
-  if (st.desyncRunning) parts.push("desync on");
-  if (st.route && st.route.length) parts.push("exit: " + st.route[st.route.length - 1]);
-  return parts.join(" · ");
 }
 
 function banner(kind, text, ...actions) {
@@ -133,29 +158,34 @@ function renderBanners() {
   }
 }
 
-function renderLadder() {
-  const st = S.status, set = S.settings, L = clear($("ladder"));
+function renderHome() {
+  const st = S.status, set = S.settings;
   const off = set.mode === "off";
-  const last = st.route && st.route.length ? st.route[st.route.length - 1] : "";
-  const desyncN = (S.sites || []).filter((s) => s.method === "desync" && s.status !== "open").length;
-  const steps = [
-    { t: "Direct", d: "Your normal connection", on: !off && set.mode !== "global" },
-    { t: "Desync", d: "Hides the site name from your ISP. No server.", on: st.desyncRunning, off: !st.desyncAvailable || !set.desync, extra: st.desyncRunning ? desyncN : "" },
-    { t: "WARP", d: "Encrypted tunnel via Cloudflare", on: !off && last.startsWith("WARP"), off: !st.warpReady },
-    { t: "Public nodes", d: "Volunteer servers, last resort", on: !off && st.onCommunity, warn: st.onCommunity, off: !set.publicNodes },
-  ];
-  steps.forEach((x, i) => {
-    if (i) L.append(h("span", { class: "sep" }, "›"));
-    L.append(h("span", { class: "pill" + (x.warn ? " warn" : x.on ? " on" : x.off ? " off" : ""), title: x.d + (x.off ? " (off)" : x.on ? " (in use)" : "") }, x.t, x.extra ? " " + x.extra : ""));
-  });
+  const phase = off ? "stopped" : st.phase;
+  $("power").className = "power " + phase;
+  $("power").innerHTML = svg("power");
+  $("power").onclick = () => setMode(off ? (localStorage.ldpiMode || "smart") : "off");
+  if (!off) localStorage.ldpiMode = set.mode;
+  $("phaseTitle").textContent = off ? "Off" : phase === "running" ? "On" : (PHASE[phase] || phase);
+  $("phaseMsg").textContent = off ? "Nothing is changed on this computer." : phase === "running" ? "" : st.message;
+  $("modeSeg").hidden = off;
+  document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === set.mode));
+  const route = st.route || [];
+  const kind = off ? "" : st.onCommunity ? "Public node" : st.exit && /warp/i.test(st.exit + route.join(" ")) ? "Cloudflare WARP" : st.exit ? "Node" : "";
+  $("nodeName").textContent = off || !st.exit ? "—" : st.exit;
+  $("nodeSub").textContent = off ? "" : !st.exit
+    ? (st.desyncRunning ? "No exit in use. Blocked sites use desync." : "No exit connected yet.")
+    : [kind, st.exitDelay ? st.exitDelay + " ms" : "", st.tunActive ? "whole device" : "browser proxy"].filter(Boolean).join(" · ") + (st.onCommunity ? " · avoid banking and email" : "");
+  const n = (S.sites || []).filter((x) => x.status !== "open").length;
+  $("homeSites").textContent = off ? "" : n + " site" + (n === 1 ? "" : "s") + " unblocked";
 }
 
 // ---------- mode ----------
-document.querySelectorAll("#modeSeg button").forEach((b) =>
-  b.addEventListener("click", async () => {
-    try { await api("/api/settings", { mode: b.dataset.mode }); toast("Mode: " + b.textContent); } catch (e) { toast(e.message, true); }
-    setTimeout(refresh, 300);
-  }));
+async function setMode(mode) {
+  try { await api("/api/settings", { mode }); } catch (e) { toast(e.message, true); }
+  setTimeout(refresh, 300);
+}
+document.querySelectorAll("#modeSeg button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 
 // ---------- diagnose ----------
 function verdictTag(v) {
@@ -205,21 +235,6 @@ async function findRelated(domain, btn) {
     } catch (e) { clear(out); throw e; }
   });
 }
-$("btnLearn").addEventListener("click", (e) => {
-  const secs = parseInt($("learnSecs").value, 10);
-  const out = clear($("learnOut")), state = $("learnState");
-  let left = secs;
-  state.textContent = "Open the site now… " + left + " s";
-  const timer = setInterval(() => { left--; state.textContent = left > 0 ? "Open the site now… " + left + " s" : "Testing…"; if (left <= 0) clearInterval(timer); }, 1000);
-  busy(e.target, "Learning…", async () => {
-    try {
-      const r = await api("/api/learn", { seconds: secs });
-      clearInterval(timer);
-      state.textContent = "Saw " + r.seen + " domains.";
-      out.append(h("div", { class: "result" }, relatedBlock(r.results, "Result:") || h("div", { class: "muted small" }, "Nothing new.")));
-    } catch (err) { clearInterval(timer); state.textContent = ""; throw err; }
-  });
-});
 $("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.target, $("diagOut")));
 $("siteDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnDiag").click(); });
 $("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", async () => {
@@ -235,14 +250,45 @@ const STATUS_TAG = { open: ["open", "mute"], desync: ["desync", "ok"], tunnel: [
 function siteActions(s, extra) {
   const desyncOK = S.status.desyncAvailable && S.settings.desync;
   const open = s.status === "open";
-  const sel = open ? null : h("select", {
-    onchange: (e) => api("/api/sites", { action: "method", domain: s.domain, method: e.target.value }).then(() => toast("Updated")).catch((er) => toast(er.message, true)),
-  }, h("option", { value: "tunnel", selected: s.method === "tunnel" }, "Tunnel"),
-    h("option", { value: "desync", selected: s.method === "desync", disabled: !desyncOK }, "Desync"));
-  const act = (label, title, fn, cls) => h("button", { class: "btn sm ico " + (cls || ""), title, onclick: fn }, label);
-  return h("div", { class: "acts" }, sel, extra,
-    open ? act("Hide", "Hide this unblocked site (restore in Settings)", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
-    act("✕", "Remove from the list", () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true)), "x"));
+  const setM = (m) => m !== s.method && api("/api/sites", { action: "method", domain: s.domain, method: m }).then(() => { toast("Updated"); refresh(); }).catch((er) => toast(er.message, true));
+  const mb = (m, title, dis) => {
+    const b = h("button", { class: s.method === m ? "on" : "", title, "aria-label": title, disabled: dis, onclick: () => setM(m) });
+    b.innerHTML = svg(m);
+    return b;
+  };
+  const seg = open ? null : h("span", { class: "mseg" }, mb("tunnel", "Send through the tunnel"), mb("desync", desyncOK ? "Bypass with desync (no server)" : "Desync is off or unavailable", !desyncOK));
+  return h("div", { class: "acts" }, seg, extra,
+    open ? ib("eyeoff", "Hide this site (restore it in Settings)", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
+    ib("trash", "Remove", () => removeSites([s.domain]), "x"));
+}
+
+// removeSites removes sites, asking first when a main site has related sites
+// that would otherwise be left behind.
+async function removeSites(domains) {
+  const all = S.sites || [];
+  const set = new Set(domains);
+  const kidsOf = (d) => all.filter((x) => x.parent === d && !set.has(x.domain));
+  const parents = domains.filter((d) => kidsOf(d).length);
+  let cascade = false;
+  if (parents.length) {
+    const n = new Set(parents.flatMap((d) => kidsOf(d).map((k) => k.domain))).size;
+    const what = domains.length === 1 ? domains[0] : domains.length + " sites";
+    const c = await ask("Remove " + what + "?",
+      (parents.length === 1 ? parents[0] + " has " : parents.length + " of them have ") + n + " related site" + (n > 1 ? "s" : "") + ". Remove those too?",
+      [["all", "Remove with " + n + " related", "danger"], ["one", domains.length === 1 ? "Only this site" : "Only the selected"], ["cancel", "Cancel"]]);
+    if (c === "cancel") return false;
+    cascade = c === "all";
+  } else if (domains.length > 1) {
+    const c = await ask("Remove " + domains.length + " sites?", "They will no longer be unblocked.", [["yes", "Remove", "danger"], ["cancel", "Cancel"]]);
+    if (c !== "yes") return false;
+  }
+  try {
+    await api("/api/sites", { action: "remove_many", domains, cascade });
+    domains.forEach((d) => tree.sel.delete(d));
+    toast("Removed");
+    await refresh();
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
 }
 
 function siteRow(s, depth, kids) {
@@ -252,7 +298,7 @@ function siteRow(s, depth, kids) {
   const caret = kids && kids.length
     ? h("button", { class: "caret" + (tree.closed.has(s.domain) ? "" : " open"), title: "Show or hide related", onclick: () => { tree.closed.has(s.domain) ? tree.closed.delete(s.domain) : tree.closed.add(s.domain); renderSites(true); } })
     : h("span", { class: "caret none" });
-  const scan = depth === 0 ? h("button", { class: "btn sm ico", title: "Re-test and look for related domains", onclick: (e) => startSiteScan([s.domain], false, e.target) }, "↻") : null;
+  const scan = depth === 0 ? ib("refresh", "Re-test and look for related domains", (e) => startSiteScan([s.domain], false, e.currentTarget)) : null;
   return h("div", { class: "trow d" + depth + (s.status === "open" ? " dim" : "") },
     cb, caret,
     h("span", { class: "dom", title: s.domain + (s.shared ? " · from the shared list" : "") }, s.domain),
@@ -265,7 +311,8 @@ function siteRow(s, depth, kids) {
 function treeCount() {
   const n = tree.sel.size;
   $("siteSelCount").textContent = n ? n + " selected" : "Select all";
-  $("btnScan").textContent = n ? "Scan " + n + " selected" : "Scan all";
+  $("btnScan").title = n ? "Scan " + n + " selected" : "Scan all sites";
+  $("btnDel").disabled = !n;
 }
 
 function renderSites(force) {
@@ -615,7 +662,23 @@ function watchSiteScan() {
   tree.poll = setInterval(tick, 1200);
   tick();
 }
-$("btnScan").addEventListener("click", (e) => (tree.sel.size ? startSiteScan([...tree.sel], false, e.target) : startSiteScan([], true, e.target)));
+$("btnScan").addEventListener("click", (e) => (tree.sel.size ? startSiteScan([...tree.sel], false, e.currentTarget) : startSiteScan([], true, e.currentTarget)));
+$("btnDel").addEventListener("click", () => removeSites([...tree.sel]));
+document.querySelectorAll("#siteMenu [data-bulk]").forEach((b) => b.addEventListener("click", async () => {
+  $("siteMenu").open = false;
+  const kind = b.dataset.bulk, all = S.sites || [];
+  const n = kind === "all" ? all.length : all.filter((x) => x.status === kind).length;
+  if (!n) return toast("Nothing to remove");
+  const label = { open: "sites that are not blocked", unreachable: "unreachable sites", all: "all sites" }[kind];
+  const c = await ask("Remove " + n + " " + (kind === "all" ? "sites" : label) + "?", kind === "all" ? "Your whole list goes, including related sites. Shared-list sites can come back only by adding them again." : "Related sites under them stay as their own entries.", [["yes", "Remove", "danger"], ["cancel", "Cancel"]]);
+  if (c !== "yes") return;
+  try {
+    await api("/api/sites", kind === "all" ? { action: "remove_all" } : { action: "remove_status", status: kind });
+    tree.sel.clear();
+    toast("Removed " + n);
+    refresh();
+  } catch (e) { toast(e.message, true); }
+}));
 $("btnScanStop").addEventListener("click", () => api("/api/catalog/cancel", {}).catch((e) => toast(e.message, true)));
 $("btnHideOpen").addEventListener("click", () => api("/api/sites", { action: "hide_open" }).then(() => { toast("Unblocked sites hidden. Restore them in Settings."); refresh(); }).catch((e) => toast(e.message, true)));
 $("siteAll").addEventListener("change", (e) => {
@@ -637,3 +700,25 @@ function renderHidden(all, count) {
 }
 $("btnShowAll").addEventListener("click", () => api("/api/sites", { action: "show_all" }).then(() => { toast("All sites shown"); refresh(); }).catch((e) => toast(e.message, true)));
 $("btnPnOn").addEventListener("click", () => api("/api/settings", { publicNodes: true }).then(() => { toast("Public nodes allowed"); refresh(); }).catch((e) => toast(e.message, true)));
+
+// ---------- browser extension ----------
+async function loadExt() {
+  try {
+    const r = await api("/api/ext");
+    const k = r.key.replace(/(.{8})/g, "$1 ").trim();
+    $("extKey").textContent = k;
+    const ago = r.seen ? Math.max(0, Math.round((Date.now() - new Date(r.seen)) / 1000)) : null;
+    $("extState").textContent = ago === null ? "Not connected yet" : ago < 120 ? "Connected" : "Last used " + Math.round(ago / 60) + " min ago";
+  } catch (e) { $("extState").textContent = e.message; }
+}
+$("btnExtInstall").addEventListener("click", (e) => busy(e.target, "Preparing…", async () => {
+  await api("/api/ext/install", {});
+  $("extSteps").classList.remove("hidden");
+  await loadExt();
+}));
+$("btnExtCopy").addEventListener("click", () => navigator.clipboard.writeText($("extKey").textContent.replace(/\s/g, "")).then(() => toast("Copied")));
+$("btnExtReset").addEventListener("click", async () => {
+  if ((await ask("Make a new pairing code?", "Browsers paired with the old code will need the new one.", [["yes", "New code", "danger"], ["cancel", "Cancel"]])) !== "yes") return;
+  try { await api("/api/ext/reset", {}); toast("New code"); loadExt(); } catch (e) { toast(e.message, true); }
+});
+hydrateIcons();

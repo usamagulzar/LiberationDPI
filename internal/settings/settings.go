@@ -74,12 +74,14 @@ type Settings struct {
 	Removed []string `json:"removed,omitempty"`
 }
 
-// DefaultProviders are the community feeds from v1.2.x (checked live then).
+// DefaultProviders are the community feeds (NoMoreWalls and Zhuhai were confirmed updated the day before this list was edited; the rest are best-effort).
 func DefaultProviders() []Provider {
 	return []Provider{
 		{Name: "NoMoreWalls", URL: "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.yml", Enabled: true, Desc: "Pre-filtered, ~90 nodes, updated hourly. Best speed/size ratio."},
 		{Name: "Ermaozi", URL: "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml", Enabled: true, Desc: "~165 nodes incl. hysteria2/vless/trojan. Updated daily."},
+		{Name: "Zhuhai Free Nodes", URL: "https://raw.githubusercontent.com/zhuhaiuk/free-nodes/main/clash_config.yaml", Enabled: true, Desc: "~30 http/socks5/vless/anytls nodes, refreshed hourly. Small and fast to test."},
 		{Name: "TS-SF Fly", URL: "https://raw.githubusercontent.com/ts-sf/fly/main/clash", Enabled: true, Desc: "~200 vmess nodes, speed-tested at build time. Updated daily."},
+		{Name: "Au1rxx Verified", URL: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml", Enabled: false, Desc: "~170+ nodes, TCP-checked hourly. Large file; some entries are malformed and skipped."},
 		{Name: "Ruk1ng001", URL: "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml", Enabled: false, Desc: "Small (~15 usable nodes). Failover only."},
 		{Name: "Anaer", URL: "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml", Enabled: false, Desc: "~1,800 nodes. Large pool, slower health checks."},
 		{Name: "V2RayAggregator", URL: "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_yaml.yml", Enabled: false, Desc: "~4,000 nodes (1 MB). Heavy; last resort."},

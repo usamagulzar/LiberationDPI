@@ -11,7 +11,8 @@
 <div class="app">
   <nav class="side">
     <div class="brand"><img src="icon.svg" alt=""><span>LiberationDPI</span></div>
-    <button class="nav active" data-page="sites">Sites</button>
+    <button class="nav active" data-page="home">Home</button>
+    <button class="nav" data-page="sites">Sites</button>
     <button class="nav" data-page="catalog">Browse</button>
     <button class="nav" data-page="settings">Settings</button>
     <div class="side-foot" id="ver"></div>
@@ -19,52 +20,50 @@
   <main>
     <div id="banners"></div>
 
-    <section class="page active" id="page-sites">
-      <div class="hero card">
-        <div class="hero-left">
-          <div class="shield" id="shield"></div>
-          <div>
-            <div class="hero-title" id="phaseTitle">Starting…</div>
-            <div class="muted" id="phaseMsg"></div>
-          </div>
-        </div>
-        <div class="seg" id="modeSeg">
+    <section class="page active" id="page-home">
+      <div class="home">
+        <button class="power" id="power" title="Turn on or off" aria-label="Turn on or off"></button>
+        <div class="hero-title" id="phaseTitle">Starting…</div>
+        <div class="muted" id="phaseMsg"></div>
+        <div class="seg" id="modeSeg" hidden>
           <button data-mode="smart" title="Only your listed sites are unblocked">Smart</button>
           <button data-mode="global" title="All traffic goes through the exit">Global</button>
-          <button data-mode="off" title="Nothing is changed">Off</button>
         </div>
+        <div class="card node" id="nodeCard">
+          <div class="label">Connected node</div>
+          <div class="node-name" id="nodeName">—</div>
+          <div class="muted small" id="nodeSub"></div>
+        </div>
+        <div class="muted small" id="homeSites"></div>
       </div>
-      <div class="pills" id="ladder"></div>
+    </section>
 
+    <section class="page" id="page-sites">
       <div class="omni">
         <input id="siteDomain" placeholder="Add a blocked site: x.com" autocomplete="off">
-        <button class="btn primary" id="btnDiag">Add</button>
+        <button class="btn primary ib" id="btnDiag" data-icon="plus" title="Test and add this site" aria-label="Add"></button>
       </div>
       <div id="diagOut"></div>
 
       <div class="toolbar">
         <label class="check"><input type="checkbox" id="siteAll"> <span id="siteSelCount">Select all</span></label>
         <span class="grow"></span>
-        <button class="btn sm" id="btnHideOpen" title="Hide sites that turned out not to be blocked">Hide unblocked</button>
-        <button class="btn sm primary" id="btnScan">Scan all</button>
-        <button class="btn sm" id="btnScanStop" hidden>Stop</button>
+        <button class="btn ib" id="btnDel" data-icon="trash" title="Remove selected" aria-label="Remove selected" disabled></button>
+        <button class="btn ib" id="btnHideOpen" data-icon="eyeoff" title="Hide sites that are not blocked"></button>
+        <button class="btn ib primary" id="btnScan" data-icon="scan" title="Scan all sites"></button>
+        <button class="btn ib" id="btnScanStop" data-icon="stop" title="Stop" hidden></button>
+        <details class="menu" id="siteMenu">
+          <summary class="btn ib" data-icon="more" title="More"></summary>
+          <div class="pop">
+            <button data-bulk="open">Remove sites that are not blocked</button>
+            <button data-bulk="unreachable">Remove unreachable sites</button>
+            <button data-bulk="all" class="dangerous">Remove all sites</button>
+          </div>
+        </details>
       </div>
       <div id="siteProg" hidden><div class="bar"><i id="siteBar"></i></div><div class="muted small" id="siteMsg"></div></div>
       <div class="tree" id="siteTree"></div>
       <p class="muted small" id="sitesEmpty"></p>
-
-<details class="adv">
-        <summary>Learn from browsing</summary>
-        <div class="card">
-          <p class="muted small">Press Learn, then open the blocked site. Every domain it uses gets unblocked.</p>
-          <div class="row gap">
-            <select id="learnSecs"><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="15">15 seconds</option></select>
-            <button class="btn primary" id="btnLearn">Learn</button>
-            <span class="muted small" id="learnState"></span>
-          </div>
-          <div id="learnOut"></div>
-        </div>
-      </details>
 
       <details class="adv" id="desyncCard">
         <summary id="desyncHead">DPI desync engine</summary>
@@ -94,8 +93,8 @@
           <label class="check"><input type="checkbox" id="catHide" checked> Hide added sites</label>
           <span class="grow"></span>
           <span class="muted small" id="catCount">0 selected</span>
-          <button class="btn primary" id="catScan">Scan selected</button>
-          <button class="btn" id="catStop" hidden>Stop</button>
+          <button class="btn primary ib" id="catScan" data-icon="scan" title="Scan selected"></button>
+          <button class="btn ib" id="catStop" data-icon="stop" title="Stop" hidden></button>
         </div>
         <div id="catProg" hidden><div class="bar"><i id="catBar"></i></div><div class="muted small" id="catMsg"></div></div>
         <div id="catSum"></div>
@@ -119,6 +118,23 @@
         <p class="muted small">Tick a site to show it on the Sites page again.</p>
         <div id="hiddenList"></div>
         <button class="btn" id="btnShowAll">Show all</button>
+      </div>
+
+      <div class="card" id="extCard">
+        <div class="label">Browser extension</div>
+        <p class="muted small">Shows what failed to load on a page and unblocks it from the browser. Works in Chrome, Edge and Brave.</p>
+        <div class="row gap wrap">
+          <button class="btn" id="btnExtInstall">Install extension</button>
+          <span class="muted small" id="extState"></span>
+        </div>
+        <div id="extSteps" class="hidden">
+          <ol class="small muted">
+            <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on Developer mode.</li>
+            <li>Click <b>Load unpacked</b> and choose the folder that just opened.</li>
+            <li>Open the extension and paste this pairing code:</li>
+          </ol>
+          <div class="row gap"><code id="extKey"></code><button class="btn" id="btnExtCopy">Copy</button><button class="btn" id="btnExtReset">New code</button></div>
+        </div>
       </div>
 
       <div class="card">
@@ -197,6 +213,7 @@
     </section>
   </main>
 </div>
+<dialog id="dlg"><div class="dlg-title" id="dlgTitle"></div><div class="muted" id="dlgText"></div><div class="dlg-btns" id="dlgBtns"></div></dialog>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

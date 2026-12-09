@@ -32,6 +32,15 @@ const ICON = {
   desync: '<path d="M4 8h10"/><path d="M4 16h16"/><path d="m16 5 4 3-4 3"/>',
   off: '<circle cx="12" cy="12" r="8"/><path d="m6.300 6.300 11.400 11.400"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  checkall: '<path d="m3 12.500 4 4L14 8"/><path d="m11 16.500.5.5L21 8"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  download: '<path d="M12 4v11"/><path d="m7.500 11 4.500 4.500 4.500-4.500"/><path d="M5 20h14"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  eye: '<path d="M2.500 12S6 6 12 6s9.500 6 9.500 6-3.500 6-9.500 6S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.500"/>',
+  bolt: '<path d="M13 3 5 13.500h6L10 21l8-10.500h-6z"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/>',
+  wand: '<path d="m4 20 11-11"/><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/><path d="m19 12 .6 1.400L21 14l-1.400.6L19 16l-.6-1.400L17 14l1.400-.6z"/>',
 };
 const svg = (name) => '<svg class="svg" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[name] || "") + "</svg>";
 const hydrateIcons = (root) => (root || document).querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = svg(el.dataset.icon); });
@@ -138,16 +147,16 @@ function renderBanners() {
   const b = clear($("banners")), st = S.status;
   if (st.legacy) {
     b.append(banner("warn", "The old script install (C:\\mihomo) may block port " + S.settings.mixedPort + ".",
-      h("button", { class: "btn", onclick: (e) => busy(e.target, "Removing…", () => api("/api/legacy/cleanup", {}).then(() => toast("Old install removed"))) }, "Remove it")));
+      h("button", { class: "btn", onclick: (e) => busy(e.currentTarget, "Removing…", () => api("/api/legacy/cleanup", {}).then(() => toast("Old install removed"))) }, "Remove it")));
   }
   if (st.pending) {
     b.append(banner("bad",
       h("span", {}, h("b", {}, st.pending.name), " has no published checksum. SHA-256: ",
         h("code", {}, st.pending.sha256), ". Install only if it matches a hash you can verify (e.g. on VirusTotal)."),
-      h("button", { class: "btn", onclick: (e) => busy(e.target, "Installing…", () => api("/api/trust", st.pending)) }, "Trust & install")));
+      h("button", { class: "btn", onclick: (e) => busy(e.currentTarget, "Installing…", () => api("/api/trust", st.pending)) }, "Trust & install")));
   }
   if (st.phase === "error" && !st.pending && S.settings.mode !== "off") {
-    b.append(banner("bad", st.message, h("button", { class: "btn", onclick: (e) => busy(e.target, "Retrying…", () => api("/api/retry", {})) }, "Retry")));
+    b.append(banner("bad", st.message, h("button", { class: "btn", onclick: (e) => busy(e.currentTarget, "Retrying…", () => api("/api/retry", {})) }, "Retry")));
   }
   if ((st.warnings || []).length) b.append(banner("warn", st.warnings[st.warnings.length - 1]));
   if (!st.admin && S.platform.full) {
@@ -155,7 +164,7 @@ function renderBanners() {
   }
   if (S.update && S.update.available) {
     b.append(banner("info", "LiberationDPI " + S.update.latest + " is available.",
-      h("button", { class: "btn primary", onclick: (e) => busy(e.target, "Updating…", () => api("/api/update/apply", {}).then(() => toast("Restarting into the new version…"))) }, "Install update")));
+      h("button", { class: "btn primary", onclick: (e) => busy(e.currentTarget, "Updating…", () => api("/api/update/apply", {}).then(() => toast("Restarting into the new version…"))) }, "Install update")));
   }
 }
 
@@ -236,9 +245,9 @@ async function findRelated(domain, btn) {
     } catch (e) { clear(out); throw e; }
   });
 }
-$("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.target, $("diagOut")));
+$("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.currentTarget, $("diagOut")));
 $("siteDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnDiag").click(); });
-$("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", async () => {
+$("btnSpeed").addEventListener("click", (e) => busy(e.currentTarget, "Testing…", async () => {
   $("speedOut").textContent = "";
   const r = await api("/api/speed", {});
   $("speedOut").textContent = r.mbps.toFixed(1) + " Mbps through the exit";
@@ -362,7 +371,7 @@ function renderSites(force) {
   $("desyncState").textContent = S.status.desyncRunning ? "running" : S.settings.desync ? "idle" : "off in Settings";
 }
 
-$("btnTune").addEventListener("click", (e) => busy(e.target, "Tuning…", async () => {
+$("btnTune").addEventListener("click", (e) => busy(e.currentTarget, "Tuning…", async () => {
   const out = clear($("tuneOut"));
   out.append(h("div", { class: "result muted" }, "Trying each strategy…"));
   const extra = $("siteDomain").value.trim() ? [$("siteDomain").value.trim()] : [];
@@ -387,8 +396,8 @@ async function loadExits() {
   }
 }
 $("btnAuto").addEventListener("click", () => api("/api/exit/select", { name: "Smart-Exit" }).then(() => { toast("Automatic exit"); loadExits(); }).catch((e) => toast(e.message, true)));
-$("btnTestAll").addEventListener("click", (e) => busy(e.target, "Testing…", async () => { await api("/api/exit/test", {}); await loadExits(); }));
-$("btnFastest").addEventListener("click", (e) => busy(e.target, "Measuring…", async () => {
+$("btnTestAll").addEventListener("click", (e) => busy(e.currentTarget, "Testing…", async () => { await api("/api/exit/test", {}); await loadExits(); }));
+$("btnFastest").addEventListener("click", (e) => busy(e.currentTarget, "Measuring…", async () => {
   const out = clear($("fastOut"));
   out.append(h("div", { class: "result muted" }, "Ping-testing every exit, then downloading 4 MB through the five quickest…"));
   try {
@@ -413,22 +422,22 @@ function renderSources() {
     list.append(h("div", { class: "item" }, sw,
       h("div", { class: "name" }, p.name, h("div", { class: "sub" }, p.desc || p.url)),
       h("span", { class: "ms none", id: "src-" + p.name }),
-      h("button", { class: "btn", onclick: () => { if (confirm("Remove " + p.name + "?")) api("/api/providers", { action: "remove", name: p.name }).then(refresh).catch((e) => toast(e.message, true)); } }, "Remove")));
+      ib("trash", "Remove " + p.name, () => { if (confirm("Remove " + p.name + "?")) api("/api/providers", { action: "remove", name: p.name }).then(refresh).catch((e) => toast(e.message, true)); }, "x")));
   }
 }
-$("btnTestSrc").addEventListener("click", (e) => busy(e.target, "Testing…", async () => {
+$("btnTestSrc").addEventListener("click", (e) => busy(e.currentTarget, "Testing…", async () => {
   const r = await api("/api/sources/test", {});
   for (const x of r) {
     const el = document.getElementById("src-" + x.name);
     if (el) { el.textContent = x.ok ? "~" + x.nodes + " nodes · " + x.ms + " ms" : x.status; el.className = "ms " + (x.ok ? "good" : "badv"); }
   }
 }));
-$("btnAddSrc").addEventListener("click", (e) => busy(e.target, "Adding…", async () => {
+$("btnAddSrc").addEventListener("click", (e) => busy(e.currentTarget, "Adding…", async () => {
   await api("/api/providers", { action: "add", name: $("srcName").value, url: $("srcUrl").value });
   $("srcName").value = ""; $("srcUrl").value = "";
   toast("Source added");
 }));
-$("btnRegions").addEventListener("click", (e) => busy(e.target, "Saving…", async () => { await api("/api/settings", { excludeRegions: $("regions").value }); toast("Saved"); }));
+$("btnRegions").addEventListener("click", (e) => busy(e.currentTarget, "Saving…", async () => { await api("/api/settings", { excludeRegions: $("regions").value }); toast("Saved"); }));
 
 // ---------- settings ----------
 const TOGGLES = [
@@ -463,16 +472,16 @@ function renderSettings() {
   $("btnUpdApply").classList.toggle("hidden", !(S.update && S.update.available));
 }
 $("btnCopy").addEventListener("click", () => navigator.clipboard.writeText($("proxyAddr").textContent).then(() => toast("Copied")));
-$("btnPort").addEventListener("click", (e) => busy(e.target, "Saving…", async () => { await api("/api/settings", { mixedPort: parseInt($("port").value, 10) }); toast("Port changed"); }));
-$("btnWarp").addEventListener("click", (e) => busy(e.target, "Registering…", async () => { await api("/api/warp/register", {}); toast("WARP registered"); }));
-$("btnUpd").addEventListener("click", (e) => busy(e.target, "Checking…", async () => {
+$("btnPort").addEventListener("click", (e) => busy(e.currentTarget, "Saving…", async () => { await api("/api/settings", { mixedPort: parseInt($("port").value, 10) }); toast("Port changed"); }));
+$("btnWarp").addEventListener("click", (e) => busy(e.currentTarget, "Registering…", async () => { await api("/api/warp/register", {}); toast("WARP registered"); }));
+$("btnUpd").addEventListener("click", (e) => busy(e.currentTarget, "Checking…", async () => {
   const r = await api("/api/update/check", {});
   $("updOut").textContent = r.available ? "Update " + r.latest + " available." : "You're on the latest version (" + (r.latest || r.current) + ").";
 }));
-$("btnUpdApply").addEventListener("click", (e) => busy(e.target, "Updating…", async () => { await api("/api/update/apply", {}); toast("Restarting into the new version…"); }));
-$("btnCoreUpd").addEventListener("click", (e) => busy(e.target, "Updating…", async () => { const r = await api("/api/engine/update", {}); toast("Engine " + r.version); }));
+$("btnUpdApply").addEventListener("click", (e) => busy(e.currentTarget, "Updating…", async () => { await api("/api/update/apply", {}); toast("Restarting into the new version…"); }));
+$("btnCoreUpd").addEventListener("click", (e) => busy(e.currentTarget, "Updating…", async () => { const r = await api("/api/engine/update", {}); toast("Engine " + r.version); }));
 $("btnFolder").addEventListener("click", () => api("/api/folder", {}).catch((e) => toast(e.message, true)));
-$("btnRetry").addEventListener("click", (e) => busy(e.target, "Restarting…", () => api("/api/retry", {})));
+$("btnRetry").addEventListener("click", (e) => busy(e.currentTarget, "Restarting…", () => api("/api/retry", {})));
 $("btnQuit").addEventListener("click", () => { if (confirm("Quit LiberationDPI? Protection stops until you start it again.")) api("/api/quit", {}).then(() => window.close()); });
 $("btnUninstall").addEventListener("click", () => {
   if (confirm("Uninstall LiberationDPI? This stops it, removes autostart and deletes its data (settings, WARP key, engine).")) {
@@ -725,7 +734,7 @@ async function loadExt() {
     $("extState").textContent = ago === null ? "Not connected yet" : ago < 120 ? "Connected" : "Last used " + Math.round(ago / 60) + " min ago";
   } catch (e) { $("extState").textContent = e.message; }
 }
-$("btnExtInstall").addEventListener("click", (e) => busy(e.target, "Preparing…", async () => {
+$("btnExtInstall").addEventListener("click", (e) => busy(e.currentTarget, "Preparing…", async () => {
   await api("/api/ext/install", {});
   $("extSteps").classList.remove("hidden");
   await loadExt();

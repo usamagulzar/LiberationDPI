@@ -71,7 +71,7 @@
         <div class="row gap wrap">
           <label class="label">Strategy</label>
           <select id="strategy"></select>
-          <button class="btn" id="btnTune">Auto-tune</button>
+          <button class="btn ib" id="btnTune" data-icon="wand" title="Auto-tune" aria-label="Auto-tune"></button>
           <span class="muted small" id="desyncState"></span>
         </div>
         <div id="tuneOut"></div>
@@ -85,8 +85,8 @@
       <div class="card">
         <div class="row gap">
           <input id="catSearch" placeholder="Search sites or categories…" autocomplete="off">
-          <button class="btn" id="catAll">Select shown</button>
-          <button class="btn" id="catNone">Clear</button>
+          <button class="btn ib" id="catAll" data-icon="checkall" title="Select shown" aria-label="Select shown"></button>
+          <button class="btn ib" id="catNone" data-icon="x" title="Clear selection" aria-label="Clear selection"></button>
         </div>
         <div class="row gap catbar">
           <label class="check"><input type="checkbox" id="catAdd" checked> Add blocked ones</label>
@@ -106,74 +106,53 @@
       <h2>Settings</h2>
       <div class="card settings" id="toggles"></div>
 
-      <div class="card">
-        <div class="label">Browser proxy (optional)</div>
-        <p class="muted small">Only needed if whole-device mode is off. Point a browser extension at this address:</p>
-        <div class="row gap"><code id="proxyAddr"></code><button class="btn" id="btnCopy">Copy</button>
-          <input id="port" type="number" min="1024" max="65535" class="narrow"><button class="btn" id="btnPort">Change port</button></div>
+      <div class="card rows">
+        <div class="srow"><div class="txt"><div>Browser proxy</div><div class="muted small"><code id="proxyAddr"></code></div></div>
+          <div class="ctl"><input id="port" type="number" min="1024" max="65535" class="narrow" title="Port"><button class="btn ib" id="btnPort" data-icon="check" title="Save port" aria-label="Save port"></button><button class="btn ib" id="btnCopy" data-icon="copy" title="Copy address" aria-label="Copy address"></button></div></div>
+        <div class="srow"><div class="txt"><div>Cloudflare WARP</div><div class="muted small" id="warpState"></div></div>
+          <div class="ctl"><button class="btn ib" id="btnWarp" data-icon="refresh" title="Register a new device" aria-label="Register a new device"></button></div></div>
       </div>
 
       <div class="card hidden" id="hiddenCard">
-        <div class="label">Hidden sites</div>
-        <p class="muted small">Tick a site to show it on the Sites page again.</p>
+        <div class="srow"><div class="txt"><div>Hidden sites</div><div class="muted small">Tick one to show it on Sites again.</div></div>
+          <div class="ctl"><button class="btn ib" id="btnShowAll" data-icon="eye" title="Show all" aria-label="Show all"></button></div></div>
         <div id="hiddenList"></div>
-        <button class="btn" id="btnShowAll">Show all</button>
       </div>
 
-      <div class="card" id="extCard">
-        <div class="label">Browser extension</div>
-        <p class="muted small">Shows what failed to load on a page and unblocks it from the browser. Works in Chrome, Edge and Brave.</p>
-        <div class="row gap wrap">
-          <button class="btn" id="btnExtInstall">Install extension</button>
-          <span class="muted small" id="extState"></span>
-        </div>
+      <div class="card rows" id="extCard">
+        <div class="srow"><div class="txt"><div>Browser extension</div><div class="muted small" id="extState">Chrome, Edge, Brave</div></div>
+          <div class="ctl"><button class="btn ib" id="btnExtInstall" data-icon="download" title="Install extension" aria-label="Install extension"></button></div></div>
         <div id="extSteps" class="hidden">
           <ol class="small muted">
-            <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on Developer mode.</li>
-            <li>Click <b>Load unpacked</b> and choose the folder that just opened.</li>
-            <li>Open the extension and paste this pairing code:</li>
+            <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
+            <li>Choose <b>Load unpacked</b> and pick the folder that just opened.</li>
+            <li>Open the extension and paste this code:</li>
           </ol>
-          <div class="row gap"><code id="extKey"></code><button class="btn" id="btnExtCopy">Copy</button><button class="btn" id="btnExtReset">New code</button></div>
+          <div class="srow"><code id="extKey"></code><div class="ctl"><button class="btn ib" id="btnExtCopy" data-icon="copy" title="Copy code" aria-label="Copy code"></button><button class="btn ib" id="btnExtReset" data-icon="refresh" title="New code" aria-label="New code"></button></div></div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="label">Cloudflare WARP</div>
-        <div class="row gap"><span id="warpState" class="muted"></span><button class="btn" id="btnWarp">Register new device</button></div>
+      <div class="card rows">
+        <div class="srow"><div class="txt"><div id="appVer"></div><div class="muted small" id="updOut"></div></div>
+          <div class="ctl"><button class="btn ib primary hidden" id="btnUpdApply" data-icon="download" title="Install update" aria-label="Install update"></button><button class="btn ib" id="btnUpd" data-icon="refresh" title="Check for update" aria-label="Check for update"></button></div></div>
+        <div class="srow"><div class="txt"><div id="coreVer"></div></div>
+          <div class="ctl"><button class="btn ib" id="btnCoreUpd" data-icon="refresh" title="Update engine" aria-label="Update engine"></button></div></div>
       </div>
 
-      <div class="card">
-        <div class="label">Versions</div>
-        <div class="row gap wrap">
-          <span id="appVer"></span><button class="btn" id="btnUpd">Check for update</button>
-          <button class="btn primary hidden" id="btnUpdApply">Install update</button>
-        </div>
-        <div class="row gap wrap">
-          <span id="coreVer"></span><button class="btn" id="btnCoreUpd">Update engine</button>
-        </div>
-        <div class="muted small" id="updOut"></div>
-      </div>
-
-      <div class="card">
-        <div class="label">Maintenance</div>
-        <div class="row gap wrap">
-          <button class="btn" id="btnFolder">Open data folder</button>
-          <button class="btn" id="btnRetry">Restart engine</button>
-          <button class="btn" id="btnQuit">Quit</button>
-          <button class="btn danger" id="btnUninstall">Uninstall</button>
-        </div>
+      <div class="card rows">
+        <div class="srow"><div class="txt">Data folder</div><div class="ctl"><button class="btn ib" id="btnFolder" data-icon="folder" title="Open data folder" aria-label="Open data folder"></button></div></div>
+        <div class="srow"><div class="txt">Restart engine</div><div class="ctl"><button class="btn ib" id="btnRetry" data-icon="refresh" title="Restart engine" aria-label="Restart engine"></button></div></div>
+        <div class="srow"><div class="txt">Quit</div><div class="ctl"><button class="btn ib" id="btnQuit" data-icon="power" title="Quit" aria-label="Quit"></button></div></div>
+        <div class="srow"><div class="txt">Uninstall</div><div class="ctl"><button class="btn ib danger" id="btnUninstall" data-icon="trash" title="Uninstall" aria-label="Uninstall"></button></div></div>
       </div>
     </section>
 
     <section class="page" id="page-exits">
       <h2>Exits</h2>
       <p class="muted">Automatic uses WARP first. Pin an exit if you prefer.</p>
-      <div class="row gap wrap">
-        <button class="btn primary" id="btnAuto">Use automatic</button>
-        <button class="btn" id="btnFastest">Find fastest</button>
-        <button class="btn" id="btnTestAll">Re-test all</button>
-        <button class="btn" id="btnSpeed">Speed test</button>
-        <span class="muted" id="speedOut"></span>
+      <div class="row gap">
+        <button class="btn ib primary" id="btnAuto" data-icon="wand" title="Use automatic" aria-label="Use automatic"></button><button class="btn ib" id="btnFastest" data-icon="bolt" title="Find the fastest exit" aria-label="Find the fastest exit"></button><button class="btn ib" id="btnTestAll" data-icon="refresh" title="Re-test all" aria-label="Re-test all"></button><button class="btn ib" id="btnSpeed" data-icon="gauge" title="Speed test" aria-label="Speed test"></button>
+        <span class="muted small" id="speedOut"></span>
         <span class="muted" id="exitBusy"></span>
       </div>
       <div id="fastOut"></div>
@@ -182,10 +161,10 @@
 
     <section class="page" id="page-sources">
       <h2>Public nodes</h2>
-      <div class="banner info hidden" id="pnOff"><div class="grow">Public nodes are off. WARP is used alone.</div><button class="btn primary" id="btnPnOn">Allow</button></div>
+      <div class="banner info hidden" id="pnOff"><div class="grow">Public nodes are off. WARP is used alone.</div><button class="btn ib primary" id="btnPnOn" data-icon="check" title="Allow public nodes" aria-label="Allow public nodes"></button></div>
       <p class="warnbox">Free servers run by volunteers. Their operators can see which sites you visit. Used only when WARP fails.</p>
       <div class="row gap wrap">
-        <button class="btn" id="btnTestSrc">Test sources</button>
+        <button class="btn ib" id="btnTestSrc" data-icon="refresh" title="Test sources" aria-label="Test sources"></button>
         <span class="muted" id="srcBusy"></span>
       </div>
       <div class="list" id="srcList"></div>
@@ -194,14 +173,14 @@
         <div class="row gap wrap">
           <input id="srcName" placeholder="Name">
           <input id="srcUrl" class="grow" placeholder="https://… (Clash/Mihomo format)">
-          <button class="btn" id="btnAddSrc">Add</button>
+          <button class="btn ib" id="btnAddSrc" data-icon="plus" title="Add" aria-label="Add"></button>
         </div>
       </div>
       <div class="card">
         <div class="label">Skip nodes whose name matches (regex)</div>
         <div class="row gap">
           <input id="regions" class="grow">
-          <button class="btn" id="btnRegions">Save</button>
+          <button class="btn ib" id="btnRegions" data-icon="check" title="Save" aria-label="Save"></button>
         </div>
         
       </div>

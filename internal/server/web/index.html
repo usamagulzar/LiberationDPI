@@ -76,6 +76,17 @@
       <table class="tbl" id="siteTable"><thead><tr><th>Domain</th><th>Method</th><th></th></tr></thead><tbody></tbody></table>
       <p class="muted small" id="sitesEmpty"></p>
 
+      <h3>Learn from browsing</h3>
+      <div class="card">
+        <p class="muted small">Sites load pieces from other domains that scanning can't see. Press Learn, open the blocked site in your browser, and the app notes every domain it contacts and unblocks the ones that need it. Works best with whole-device mode on.</p>
+        <div class="row gap">
+          <select id="learnSecs"><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="15">15 seconds</option></select>
+          <button class="btn primary" id="btnLearn">Learn</button>
+          <span class="muted small" id="learnState"></span>
+        </div>
+        <div id="learnOut"></div>
+      </div>
+
       <h3 id="desyncHead">DPI desync engine</h3>
       <div class="card" id="desyncCard">
         <div class="row gap wrap">

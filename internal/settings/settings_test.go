@@ -93,3 +93,21 @@ func TestStoreRoundTrip(t *testing.T) {
 		t.Fatal("Get leaked internal state")
 	}
 }
+
+func TestGroupLinesAndCoverage(t *testing.T) {
+	got := ParseList("x.com twitter.com twimg.com t.co  # twitter\nbsky.app desync\n")
+	if len(got) != 5 || got[2].Domain != "twimg.com" || got[2].Method != MethodTunnel || got[4].Method != MethodDesync {
+		t.Fatalf("%+v", got)
+	}
+	if !Covers(got, "pbs.twimg.com") || Covers(got, "nottwimg.com") || !Covers(got, "x.com") {
+		t.Error("Covers wrong")
+	}
+	for in, want := range map[string]string{
+		"pbs.twimg.com": "twimg.com", "x.com": "x.com", "news.bbc.co.uk": "bbc.co.uk",
+		"d111.cloudfront.net": "d111.cloudfront.net", "api.example.org": "example.org", "static.xx.fbcdn.net": "fbcdn.net",
+	} {
+		if g := RuleDomain(in); g != want {
+			t.Errorf("RuleDomain(%s)=%s want %s", in, g, want)
+		}
+	}
+}

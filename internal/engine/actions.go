@@ -27,6 +27,8 @@ type Diagnosis struct {
 	Verdict  string        `json:"verdict"` // open | desync | tunnel | unreachable
 	Summary  string        `json:"summary"`
 	Added    bool          `json:"added"`
+	// Related are other domains the page depends on (images, APIs, CDNs).
+	Related []RelatedResult `json:"related,omitempty"`
 }
 
 func (e *Engine) directClient() *http.Client {
@@ -115,16 +117,23 @@ func (e *Engine) Diagnose(ctx context.Context, raw string, add bool) (*Diagnosis
 		if d.Verdict == "desync" {
 			method = settings.MethodDesync
 		}
+		strategy := s.DesyncStrategy
 		_, err := e.Store.Update(func(st *settings.Settings) error {
 			st.Sites = append(st.Sites, settings.Site{Domain: domain, Method: method})
 			st.Removed = without(st.Removed, domain)
 			if d.Strategy != "" {
 				st.DesyncStrategy = d.Strategy
+				strategy = d.Strategy
 			}
 			return nil
 		})
 		if err == nil {
 			d.Added = true
+			// A site rarely works alone: find the images/API/CDN domains it
+			// loads and unblock those too.
+			if hosts := e.scanHosts(ctx, domain, strategy); len(hosts) > 0 {
+				d.Related = e.discoverLocked(ctx, hosts, true, strategy)
+			}
 			go func() { _ = e.Apply(context.Background()) }()
 		}
 	}

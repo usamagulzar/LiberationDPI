@@ -3,22 +3,27 @@
 # The app downloads this file (when "Use the shared blocked-site list" is on)
 # and merges it with each user's own list. Users can remove any entry locally.
 #
-# Format: one domain per line, optionally followed by a method:
-#   example.com            -> tunnel (WARP, then community nodes)
-#   example.com desync     -> direct with DPI desync (no third-party server)
-# Subdomains are included automatically. Lines starting with # are comments.
+# One or more domains per line, then an optional method:
+#   example.com                      -> tunnel (WARP, then community nodes)
+#   example.com cdn-example.net      -> a site and the other domains it needs
+#   example.com desync               -> direct with DPI desync (no third-party server)
+# Subdomains are included automatically. Text after # is a comment.
 #
-# Send a pull request to add a site that is blocked for you, after checking it
-# with Sites -> "Diagnose & add". Prefer "desync" when diagnosis shows it works:
-# it is faster and more private.
+# Put a site and its helper domains (images, APIs, CDNs) on the SAME line so
+# the page loads completely. Not sure which ones? In the app, use
+# Sites -> "Diagnose & add" (it finds them for you) or "Learn from browsing".
+# Prefer "desync" when diagnosis shows it works: it is faster and more private.
+# This list is a starter set from public reports; entries may need adjusting
+# per network, so test with Diagnose and send a pull request with fixes.
 
-# Social / messaging
-bsky.app
-bsky.social
-telegram.org
-t.me
-telegram.me
+# Bluesky
+bsky.app bsky.social bsky.network
 
-# News
-aljazeera.com
-aljazeera.net
+# Telegram
+telegram.org t.me telegram.me telegra.ph cdn-telegram.org telesco.pe
+
+# Al Jazeera
+aljazeera.com aljazeera.net
+
+# X / Twitter
+x.com twitter.com twimg.com t.co

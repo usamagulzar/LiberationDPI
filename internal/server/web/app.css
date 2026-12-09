@@ -111,3 +111,5 @@ pre#logs { background: #07080b; border: 1px solid var(--line); border-radius: 10
 #toast.show { opacity: 1; }
 #toast.err { border-color: var(--bad); }
 @media (max-width: 820px) { .grid2, .ladder { grid-template-columns: 1fr; } .step::after { display: none; } .app { grid-template-columns: 1fr; } .side { display: none; } }
+
+.related { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

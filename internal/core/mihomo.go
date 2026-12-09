@@ -282,3 +282,41 @@ func (c *Controller) ProviderCount(ctx context.Context) (map[string]int, error) 
 	}
 	return m, nil
 }
+
+// Conn is the part of a live connection we care about.
+type Conn struct {
+	Host    string
+	Process string
+	Rule    string
+}
+
+// Connections lists the engine's current connections.
+func (c *Controller) Connections(ctx context.Context) ([]Conn, error) {
+	var out struct {
+		Connections []struct {
+			Metadata struct {
+				Host        string `json:"host"`
+				SniffHost   string `json:"sniffHost"`
+				Process     string `json:"process"`
+				ProcessPath string `json:"processPath"`
+			} `json:"metadata"`
+			Rule string `json:"rule"`
+		} `json:"connections"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/connections", nil, &out); err != nil {
+		return nil, err
+	}
+	var res []Conn
+	for _, x := range out.Connections {
+		h := x.Metadata.Host
+		if h == "" {
+			h = x.Metadata.SniffHost
+		}
+		proc := x.Metadata.Process
+		if proc == "" && x.Metadata.ProcessPath != "" {
+			proc = filepath.Base(strings.ReplaceAll(x.Metadata.ProcessPath, "\\", "/"))
+		}
+		res = append(res, Conn{Host: strings.ToLower(h), Process: proc, Rule: x.Rule})
+	}
+	return res, nil
+}

@@ -231,29 +231,83 @@ func MergeSites(remote, local []Site, removed []string) []Site {
 	return cleanSites(all)
 }
 
-// ParseList reads the shared list format: "domain [desync|tunnel]" per line,
-// with # comments.
+// ParseList reads the shared list format. Each line holds one or more
+// domains and an optional method word, so a site and the other domains it
+// depends on can share a line: "x.com twimg.com t.co desync". Lines starting
+// with # (or text after #) are comments.
 func ParseList(text string) []Site {
 	var out []Site
 	for _, line := range strings.Split(text, "\n") {
 		if i := strings.Index(line, "#"); i >= 0 {
 			line = line[:i]
 		}
-		f := strings.Fields(line)
-		if len(f) == 0 {
-			continue
-		}
-		d, err := NormalizeDomain(f[0])
-		if err != nil {
-			continue
-		}
 		m := MethodTunnel
-		if len(f) > 1 && f[1] == MethodDesync {
-			m = MethodDesync
+		var doms []string
+		for _, tok := range strings.Fields(line) {
+			switch tok {
+			case MethodDesync:
+				m = MethodDesync
+			case MethodTunnel:
+				m = MethodTunnel
+			default:
+				if d, err := NormalizeDomain(tok); err == nil {
+					doms = append(doms, d)
+				}
+			}
 		}
-		out = append(out, Site{Domain: d, Method: m})
+		for _, d := range doms {
+			out = append(out, Site{Domain: d, Method: m})
+		}
 	}
 	return out
+}
+
+// Covers reports whether a rule for one of sites already matches host.
+func Covers(sites []Site, host string) bool {
+	for _, s := range sites {
+		if host == s.Domain || strings.HasSuffix(host, "."+s.Domain) {
+			return true
+		}
+	}
+	return false
+}
+
+var secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "gov": true, "edu": true, "ac": true, "or": true, "ne": true, "go": true}
+
+// sharedInfra are platforms used by millions of unrelated sites; a rule for
+// one of these must name the exact host, never the whole platform.
+var sharedInfra = map[string]bool{
+	"cloudfront.net": true, "amazonaws.com": true, "googleapis.com": true, "gstatic.com": true,
+	"googleusercontent.com": true, "akamaihd.net": true, "akamaized.net": true, "fastly.net": true,
+	"fastlylb.net": true, "cloudflare.com": true, "azureedge.net": true, "github.io": true,
+	"githubusercontent.com": true, "jsdelivr.net": true, "unpkg.com": true, "cdnjs.com": true,
+	"bootstrapcdn.com": true, "googletagmanager.com": true, "google.com": true, "gvt1.com": true,
+	"vercel.app": true, "netlify.app": true, "pages.dev": true, "workers.dev": true, "herokuapp.com": true,
+	"blogspot.com": true, "wordpress.com": true, "b-cdn.net": true, "edgekey.net": true, "edgesuite.net": true,
+}
+
+// BaseDomain approximates the registrable domain ("pbs.twimg.com" → "twimg.com").
+func BaseDomain(host string) string {
+	l := strings.Split(host, ".")
+	n := len(l)
+	if n <= 2 {
+		return host
+	}
+	if len(l[n-1]) == 2 && secondLevel[l[n-2]] && n >= 3 {
+		return strings.Join(l[n-3:], ".")
+	}
+	return strings.Join(l[n-2:], ".")
+}
+
+// RuleDomain is what to put in the site list for a host that needs unblocking:
+// its registrable domain, or the exact host when that domain is shared
+// infrastructure.
+func RuleDomain(host string) string {
+	b := BaseDomain(host)
+	if sharedInfra[b] {
+		return host
+	}
+	return b
 }
 
 // Store is a concurrency-safe, persisted Settings.

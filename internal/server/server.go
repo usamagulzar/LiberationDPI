@@ -120,6 +120,24 @@ func (s *Server) routes() http.Handler {
 		}
 		return s.E.Diagnose(r.Context(), in.Domain, in.Add)
 	})
+	api("/api/related", func(r *http.Request) (any, error) {
+		var in struct {
+			Domain string `json:"domain"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		res, err := s.E.Related(r.Context(), in.Domain, true)
+		return map[string]any{"results": res}, err
+	})
+	api("/api/learn", func(r *http.Request) (any, error) {
+		var in struct {
+			Seconds int `json:"seconds"`
+		}
+		_ = decode(r, &in)
+		res, n, err := s.E.Learn(r.Context(), in.Seconds, true)
+		return map[string]any{"results": res, "seen": n}, err
+	})
 	api("/api/autotune", func(r *http.Request) (any, error) {
 		var in struct {
 			Extra []string `json:"extra"`

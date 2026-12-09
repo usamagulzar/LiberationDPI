@@ -172,12 +172,25 @@ function stepTag(name, r) {
   if (!r) return h("span", { class: "tag" }, name + ": not tried");
   return h("span", { class: "tag " + (r.ok ? "ok" : "bad"), title: r.error || "" }, name + ": " + (r.ok ? "OK " + r.ms + " ms" : r.error || "failed"));
 }
+function relatedBlock(list, title) {
+  if (!list || !list.length) return null;
+  const shown = list.filter((x) => x.verdict !== "open");
+  const open = list.length - shown.length;
+  const added = list.filter((x) => x.added).length;
+  return h("div", { class: "related" },
+    h("div", { class: "small" }, h("b", {}, title), " ", added + " unblocked" + (open ? ", " + open + " already open" : "")),
+    h("div", { class: "steps" }, shown.map((x) => h("span", {
+      class: "tag " + (x.added ? "ok" : x.verdict === "unreachable" ? "bad" : "warn"),
+      title: x.verdict === "unreachable" ? "Not reachable on any path, so it was skipped (likely tracking or a dead host)" : x.host,
+    }, x.domain + " · " + (x.verdict === "unreachable" ? "skipped" : x.verdict)))));
+}
 function renderDiag(out, d) {
   const [label, cls] = verdictTag(d.verdict);
   clear(out).append(h("div", { class: "result" },
     h("div", {}, h("b", {}, d.domain), h("span", { class: "tag " + cls }, label), d.added ? h("span", { class: "tag ok" }, "added") : null),
     h("div", { class: "muted small" }, d.summary),
-    h("div", { class: "steps" }, stepTag("Direct", d.direct), stepTag("Desync" + (d.strategy ? " (" + d.strategy + ")" : ""), d.desync), stepTag("Tunnel", d.tunnel))));
+    h("div", { class: "steps" }, stepTag("Direct", d.direct), stepTag("Desync" + (d.strategy ? " (" + d.strategy + ")" : ""), d.desync), stepTag("Tunnel", d.tunnel)),
+    relatedBlock(d.related, "Related domains it needs:")));
 }
 async function diagnose(input, btn, out) {
   const domain = input.value.trim();
@@ -189,6 +202,31 @@ async function diagnose(input, btn, out) {
     input.value = "";
   });
 }
+async function findRelated(domain, btn) {
+  const out = clear($("diagOut"));
+  out.append(h("div", { class: "result muted" }, "Scanning " + domain + " for the domains it loads, then testing each… (up to a minute)"));
+  await busy(btn, "Scanning…", async () => {
+    try {
+      const r = await api("/api/related", { domain });
+      clear(out).append(h("div", { class: "result" }, relatedBlock(r.results, "Related to " + domain + ":") || h("div", { class: "muted small" }, "No new domains found: everything it loads is already covered or open.")));
+    } catch (e) { clear(out); throw e; }
+  });
+}
+$("btnLearn").addEventListener("click", (e) => {
+  const secs = parseInt($("learnSecs").value, 10);
+  const out = clear($("learnOut")), state = $("learnState");
+  let left = secs;
+  state.textContent = "Recording… open the blocked site now (" + left + " s)";
+  const timer = setInterval(() => { left--; state.textContent = left > 0 ? "Recording… open the blocked site now (" + left + " s)" : "Testing the domains it found…"; if (left <= 0) clearInterval(timer); }, 1000);
+  busy(e.target, "Learning…", async () => {
+    try {
+      const r = await api("/api/learn", { seconds: secs });
+      clearInterval(timer);
+      state.textContent = "Saw " + r.seen + " domains.";
+      out.append(h("div", { class: "result" }, relatedBlock(r.results, "Result:") || h("div", { class: "muted small" }, "Nothing new needed unblocking.")));
+    } catch (err) { clearInterval(timer); state.textContent = ""; throw err; }
+  });
+});
 $("btnQuick").addEventListener("click", (e) => diagnose($("quickDomain"), e.target, $("quickOut")));
 $("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.target, $("diagOut")));
 $("quickDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnQuick").click(); });
@@ -221,6 +259,7 @@ function renderSites() {
       h("td", {}, sel),
       h("td", { class: "row gap" },
         h("button", { class: "btn", onclick: (e) => { $("siteDomain").value = s.domain; diagnose($("siteDomain"), e.target, $("diagOut")); } }, "Re-test"),
+        h("button", { class: "btn", title: "Scan this site's page for the other domains it loads and unblock them", onclick: (e) => findRelated(s.domain, e.target) }, "Find related"),
         h("button", { class: "btn", onclick: () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true)) }, "Remove"))));
   }
   $("sitesEmpty").textContent = (S.sites || []).length ? "" : "No sites yet. Diagnose one above.";

@@ -257,3 +257,18 @@ func skipName(msg []byte, off int) (int, error) {
 		}
 	}
 }
+
+// Body fetches a URL and returns up to max bytes of the response body.
+func Body(ctx context.Context, c *http.Client, url string, max int64) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LiberationDPI-probe")
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, max))
+	return string(b), nil
+}

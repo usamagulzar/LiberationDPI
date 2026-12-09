@@ -2,5 +2,4 @@
 /LiberationDPI*
 !/LiberationDPI*/
 *.exe
-*.syso
 /tools/genicon/genicon

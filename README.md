@@ -88,7 +88,7 @@ go test ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -X main.version=v2.0.0" -o LiberationDPI.exe .
 ```
 
-Push a `v*` tag to run the release workflow. It builds Windows, Linux and macOS binaries, embeds the icon, and publishes `SHA256SUMS` and the Scoop manifest. Linux and macOS builds run the engine and the web UI (open the printed URL). The tray icon, desync and autostart are Windows-only.
+The app icon and manifest are linked in from the committed `rsrc_windows_*.syso` files. If you change the icon, regenerate them with `go run ./tools/genres`. Push a `v*` tag to run the release workflow. It builds Windows, Linux and macOS binaries and publishes `SHA256SUMS` and the Scoop manifest. Linux and macOS builds run the engine and the web UI (open the printed URL). The tray icon, desync and autostart are Windows-only.
 
 ```
 main.go                 app entry: elevation, single instance, tray, window

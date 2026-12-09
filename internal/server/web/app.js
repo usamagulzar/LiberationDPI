@@ -73,9 +73,9 @@ const PHASE = {
   stopped: "Off", error: "Needs attention",
 };
 const MODE_HELP = {
-  smart: "Smart: only the sites in your list are unblocked; everything else uses your normal connection at full speed.",
-  global: "Global: all traffic leaves through the exit. Slower, and community nodes would see every site you visit.",
-  off: "Off: nothing is changed; your connection is untouched.",
+  smart: "Only your listed sites are unblocked. Everything else stays fast and direct.",
+  global: "All traffic goes through the exit. Slower.",
+  off: "Nothing is changed.",
 };
 
 function render() {
@@ -92,7 +92,7 @@ function render() {
   renderLadder();
   $("route").textContent = st.route && st.route.length ? st.route[st.route.length - 1] : "—";
   $("routeDetail").textContent = st.route && st.route.length
-    ? st.route.join(" → ") + (st.exitDelay ? " · " + st.exitDelay + " ms" : "") + (st.nodes ? " · " + st.nodes + " community nodes loaded" : "")
+    ? st.route.join(" → ") + (st.exitDelay ? " · " + st.exitDelay + " ms" : "") + (set.publicNodes && st.nodes ? " · " + st.nodes + " public nodes" : "")
     : (set.mode === "off" ? "Protection is off." : "Waiting for the engine…");
   renderSites();
   renderSources();
@@ -114,13 +114,13 @@ function banner(kind, text, ...actions) {
 function renderBanners() {
   const b = clear($("banners")), st = S.status;
   if (st.legacy) {
-    b.append(banner("warn", "The old LiberationDPI script (C:\\mihomo) is still installed and may block port " + S.settings.mixedPort + ".",
+    b.append(banner("warn", "The old script install (C:\\mihomo) may block port " + S.settings.mixedPort + ".",
       h("button", { class: "btn", onclick: (e) => busy(e.target, "Removing…", () => api("/api/legacy/cleanup", {}).then(() => toast("Old install removed"))) }, "Remove it")));
   }
   if (st.pending) {
     b.append(banner("bad",
-      h("span", {}, "GitHub publishes no checksum for ", h("b", {}, st.pending.name), ", so it can't be verified automatically. Its SHA-256 is ",
-        h("code", {}, st.pending.sha256), ". Trust it only if that matches a hash you can check yourself (for example on VirusTotal)."),
+      h("span", {}, h("b", {}, st.pending.name), " has no published checksum. SHA-256: ",
+        h("code", {}, st.pending.sha256), ". Install only if it matches a hash you can verify (e.g. on VirusTotal)."),
       h("button", { class: "btn", onclick: (e) => busy(e.target, "Installing…", () => api("/api/trust", st.pending)) }, "Trust & install")));
   }
   if (st.phase === "error" && !st.pending && S.settings.mode !== "off") {
@@ -128,10 +128,10 @@ function renderBanners() {
   }
   for (const w of st.warnings || []) b.append(banner("warn", w));
   if (st.onCommunity && S.settings.mode !== "off") {
-    b.append(banner("warn", "Blocked sites are going through volunteer community nodes right now. Avoid logging in to banking or primary email through them."));
+    b.append(banner("warn", "Using public nodes right now. Avoid banking and email."));
   }
   if (!st.admin && S.platform.full) {
-    b.append(banner("info", "Running without administrator rights: whole-device mode and DPI desync are unavailable."));
+    b.append(banner("info", "No administrator rights: whole-device mode and desync are off."));
   }
   if (S.update && S.update.available) {
     b.append(banner("info", "LiberationDPI " + S.update.latest + " is available.",
@@ -145,13 +145,13 @@ function renderLadder() {
   const desyncSites = (S.sites || []).filter((s) => s.method === "desync").length;
   const last = st.route && st.route.length ? st.route[st.route.length - 1] : "";
   const steps = [
-    { t: "1 · Direct", d: "Everything not in your list uses your normal connection.", on: !off && set.mode !== "global", s: off ? "off" : set.mode === "global" ? "global mode: skipped" : "active" },
-    { t: "2 · DPI desync", d: "Reshapes your own packets so the ISP can't read the site name. Private, no server.",
-      on: st.desyncRunning, s: !st.desyncAvailable ? "needs Windows x64" : !set.desync ? "disabled" : st.desyncRunning ? desyncSites + " site(s) · " + st.desyncStrategy : desyncSites ? "starting…" : "no desync sites yet" },
-    { t: "3 · Cloudflare WARP", d: "Encrypted tunnel to Cloudflare. One accountable operator.",
-      on: !off && last.startsWith("WARP"), s: !set.warp ? "disabled" : !st.warpReady ? "not registered" : last.startsWith("WARP") ? "in use · " + last : "standby" },
-    { t: "4 · Community nodes", d: "Volunteer servers. Last resort; operators can see sites you visit.",
-      on: !off && st.onCommunity, bad: st.onCommunity, s: st.onCommunity ? "in use · " + last : st.nodes ? "standby · " + st.nodes + " nodes" : "standby" },
+    { t: "Direct", d: "Your normal connection.", on: !off && set.mode !== "global", s: off ? "off" : set.mode === "global" ? "skipped" : "active" },
+    { t: "Desync", d: "Hides the site name from your ISP. No server.",
+      on: st.desyncRunning, s: !st.desyncAvailable ? "needs Windows x64" : !set.desync ? "off" : st.desyncRunning ? desyncSites + " site(s)" : "idle" },
+    { t: "Cloudflare WARP", d: "Encrypted tunnel via Cloudflare.",
+      on: !off && last.startsWith("WARP"), s: !st.warpReady ? "not set up" : last.startsWith("WARP") ? "in use" : "standby" },
+    { t: "Public nodes", d: "Volunteer servers. Last resort.",
+      on: !off && st.onCommunity, bad: st.onCommunity, s: !set.publicNodes ? "off" : st.onCommunity ? "in use" : st.nodes ? "standby" : "standby" },
   ];
   for (const x of steps) {
     L.append(h("div", { class: "step " + (x.bad ? "bad" : x.on ? "on" : "idle") }, h("div", { class: "t" }, x.t), h("div", { class: "d" }, x.d), h("div", { class: "s" }, "● " + x.s)));
@@ -167,7 +167,7 @@ document.querySelectorAll("#modeSeg button").forEach((b) =>
 
 // ---------- diagnose ----------
 function verdictTag(v) {
-  return { open: ["Not blocked", "ok"], desync: ["Fixed by desync", "ok"], tunnel: ["Needs tunnel", "warn"], unreachable: ["Unreachable", "bad"] }[v] || [v, ""];
+  return { open: ["Not blocked", "ok"], desync: ["Desync", "ok"], tunnel: ["Tunnel", "warn"], unreachable: ["Unreachable", "bad"] }[v] || [v, ""];
 }
 function stepTag(name, r) {
   if (!r) return h("span", { class: "tag" }, name + ": not tried");
@@ -179,10 +179,10 @@ function relatedBlock(list, title) {
   const open = list.length - shown.length;
   const added = list.filter((x) => x.added).length;
   return h("div", { class: "related" },
-    h("div", { class: "small" }, h("b", {}, title), " ", added + " unblocked" + (open ? ", " + open + " already open" : "")),
+    h("div", { class: "small" }, h("b", {}, title), " ", added + " unblocked" + (open ? " · " + open + " open" : "")),
     h("div", { class: "steps" }, shown.map((x) => h("span", {
       class: "tag " + (x.added ? "ok" : x.verdict === "unreachable" ? "bad" : "warn"),
-      title: x.verdict === "unreachable" ? "Not reachable on any path, so it was skipped (likely tracking or a dead host)" : x.host,
+      title: x.verdict === "unreachable" ? "Not reachable, skipped" : x.host,
     }, x.domain + " · " + (x.verdict === "unreachable" ? "skipped" : x.verdict)))));
 }
 function renderDiag(out, d) {
@@ -191,12 +191,12 @@ function renderDiag(out, d) {
     h("div", {}, h("b", {}, d.domain), h("span", { class: "tag " + cls }, label), d.added ? h("span", { class: "tag ok" }, "added") : null),
     h("div", { class: "muted small" }, d.summary),
     h("div", { class: "steps" }, stepTag("Direct", d.direct), stepTag("Desync" + (d.strategy ? " (" + d.strategy + ")" : ""), d.desync), stepTag("Tunnel", d.tunnel)),
-    relatedBlock(d.related, "Related domains it needs:")));
+    relatedBlock(d.related, "Related:")));
 }
 async function diagnose(input, btn, out) {
   const domain = input.value.trim();
   if (!domain) return toast("Type a domain first", true);
-  clear(out).append(h("div", { class: "result muted" }, "Testing " + domain + " directly, then with desync, then through the tunnel… (up to a minute)"));
+  clear(out).append(h("div", { class: "result muted" }, "Testing " + domain + "… (up to a minute)"));
   await busy(btn, "Testing…", async () => {
     const d = await api("/api/diagnose", { domain, add: true });
     renderDiag(out, d);
@@ -205,11 +205,11 @@ async function diagnose(input, btn, out) {
 }
 async function findRelated(domain, btn) {
   const out = clear($("diagOut"));
-  out.append(h("div", { class: "result muted" }, "Scanning " + domain + " for the domains it loads, then testing each… (up to a minute)"));
+  out.append(h("div", { class: "result muted" }, "Scanning " + domain + "… (up to a minute)"));
   await busy(btn, "Scanning…", async () => {
     try {
       const r = await api("/api/related", { domain });
-      clear(out).append(h("div", { class: "result" }, relatedBlock(r.results, "Related to " + domain + ":") || h("div", { class: "muted small" }, "No new domains found: everything it loads is already covered or open.")));
+      clear(out).append(h("div", { class: "result" }, relatedBlock(r.results, "Related:") || h("div", { class: "muted small" }, "Nothing new found.")));
     } catch (e) { clear(out); throw e; }
   });
 }
@@ -217,14 +217,14 @@ $("btnLearn").addEventListener("click", (e) => {
   const secs = parseInt($("learnSecs").value, 10);
   const out = clear($("learnOut")), state = $("learnState");
   let left = secs;
-  state.textContent = "Recording… open the blocked site now (" + left + " s)";
-  const timer = setInterval(() => { left--; state.textContent = left > 0 ? "Recording… open the blocked site now (" + left + " s)" : "Testing the domains it found…"; if (left <= 0) clearInterval(timer); }, 1000);
+  state.textContent = "Open the site now… " + left + " s";
+  const timer = setInterval(() => { left--; state.textContent = left > 0 ? "Open the site now… " + left + " s" : "Testing…"; if (left <= 0) clearInterval(timer); }, 1000);
   busy(e.target, "Learning…", async () => {
     try {
       const r = await api("/api/learn", { seconds: secs });
       clearInterval(timer);
       state.textContent = "Saw " + r.seen + " domains.";
-      out.append(h("div", { class: "result" }, relatedBlock(r.results, "Result:") || h("div", { class: "muted small" }, "Nothing new needed unblocking.")));
+      out.append(h("div", { class: "result" }, relatedBlock(r.results, "Result:") || h("div", { class: "muted small" }, "Nothing new.")));
     } catch (err) { clearInterval(timer); state.textContent = ""; throw err; }
   });
 });
@@ -232,12 +232,6 @@ $("btnQuick").addEventListener("click", (e) => diagnose($("quickDomain"), e.targ
 $("btnDiag").addEventListener("click", (e) => diagnose($("siteDomain"), e.target, $("diagOut")));
 $("quickDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnQuick").click(); });
 $("siteDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnDiag").click(); });
-$("btnAddSite").addEventListener("click", (e) => busy(e.target, "Adding…", async () => {
-  await api("/api/sites", { action: "add", domain: $("siteDomain").value, method: $("siteMethod").value });
-  $("siteDomain").value = "";
-  toast("Added");
-}));
-
 $("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", async () => {
   $("speedOut").textContent = "";
   const r = await api("/api/speed", {});
@@ -245,25 +239,77 @@ $("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", asyn
 }));
 
 // ---------- sites ----------
-function renderSites() {
-  const body = document.querySelector("#siteTable tbody");
-  if (body.contains(document.activeElement)) return; // don't yank a dropdown the user is using
-  const tb = clear(body);
+const tree = { sel: new Set(), closed: new Set(), poll: null };
+const STATUS_TAG = { open: ["open", "mute"], desync: ["desync", "ok"], tunnel: ["tunnel", "ok"], unreachable: ["unreachable", "bad"] };
+
+function siteActions(s, extra) {
   const desyncOK = S.status.desyncAvailable && S.settings.desync;
-  for (const s of S.sites || []) {
-    const sel = h("select", {
-      onchange: (e) => api("/api/sites", { action: "method", domain: s.domain, method: e.target.value }).then(() => toast("Updated")).catch((er) => toast(er.message, true)),
-    }, h("option", { value: "tunnel", selected: s.method === "tunnel" }, "Tunnel"),
-      h("option", { value: "desync", selected: s.method === "desync", disabled: !desyncOK }, "Desync"));
-    tb.append(h("tr", {},
-      h("td", {}, s.domain, s.shared ? h("span", { class: "tag", title: "From the shared list in the LiberationDPI repo" }, "shared") : null),
-      h("td", {}, sel),
-      h("td", { class: "row gap" },
-        h("button", { class: "btn", onclick: (e) => { $("siteDomain").value = s.domain; diagnose($("siteDomain"), e.target, $("diagOut")); } }, "Re-test"),
-        h("button", { class: "btn", title: "Scan this site's page for the other domains it loads and unblock them", onclick: (e) => findRelated(s.domain, e.target) }, "Find related"),
-        h("button", { class: "btn", onclick: () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true)) }, "Remove"))));
+  const open = s.status === "open";
+  const sel = open ? null : h("select", {
+    onchange: (e) => api("/api/sites", { action: "method", domain: s.domain, method: e.target.value }).then(() => toast("Updated")).catch((er) => toast(er.message, true)),
+  }, h("option", { value: "tunnel", selected: s.method === "tunnel" }, "Tunnel"),
+    h("option", { value: "desync", selected: s.method === "desync", disabled: !desyncOK }, "Desync"));
+  const act = (label, title, fn) => h("button", { class: "btn sm", title, onclick: fn }, label);
+  return h("div", { class: "acts" }, sel, extra,
+    open ? act("Hide", "Hide this unblocked site", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
+    act("Remove", "Remove from the list", () => api("/api/sites", { action: "remove", domain: s.domain }).then(() => { toast("Removed"); refresh(); }).catch((er) => toast(er.message, true))));
+}
+
+function siteRow(s, depth, kids) {
+  const st = STATUS_TAG[s.status];
+  const cb = h("input", { type: "checkbox", checked: tree.sel.has(s.domain) });
+  cb.addEventListener("change", () => { cb.checked ? tree.sel.add(s.domain) : tree.sel.delete(s.domain); treeCount(); });
+  const caret = kids && kids.length
+    ? h("button", { class: "caret" + (tree.closed.has(s.domain) ? "" : " open"), title: "Show or hide related", onclick: () => { tree.closed.has(s.domain) ? tree.closed.delete(s.domain) : tree.closed.add(s.domain); renderSites(true); } })
+    : h("span", { class: "caret none" });
+  const scan = depth === 0 ? h("button", { class: "btn sm", title: "Re-test and look for related domains", onclick: (e) => startSiteScan([s.domain], false, e.target) }, "Scan") : null;
+  return h("div", { class: "trow d" + depth + (s.status === "open" ? " dim" : "") },
+    cb, caret,
+    h("span", { class: "dom", title: s.domain }, s.domain),
+    st ? h("span", { class: "tag " + st[1] }, st[0]) : null,
+    s.shared ? h("span", { class: "tag", title: "From the shared list" }, "shared") : null,
+    kids && kids.length ? h("span", { class: "muted small" }, kids.length + " related") : null,
+    h("span", { class: "grow" }),
+    siteActions(s, scan));
+}
+
+function treeCount() {
+  const n = tree.sel.size;
+  $("siteSelCount").textContent = n ? n + " selected" : "Select all";
+  $("btnScanSel").disabled = n === 0;
+}
+
+function renderSites(force) {
+  const root = $("siteTree");
+  if (!force && root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return; // don't yank a dropdown in use
+  const all = (S.sites || []);
+  const byDom = new Map(all.map((s) => [s.domain, s]));
+  const kids = new Map();
+  const mains = [];
+  for (const s of all) {
+    if (s.parent && byDom.has(s.parent)) {
+      if (!kids.has(s.parent)) kids.set(s.parent, []);
+      kids.get(s.parent).push(s);
+    } else mains.push(s);
   }
-  $("sitesEmpty").textContent = (S.sites || []).length ? "" : "No sites yet. Diagnose one above.";
+  const rank = { desync: 0, tunnel: 0, "": 1, unreachable: 2, open: 3 };
+  const sortKids = (l) => l.sort((a, b) => (rank[a.status || ""] - rank[b.status || ""]) || a.domain.localeCompare(b.domain));
+  const out = clear(root);
+  let shown = 0;
+  for (const m of mains) {
+    if (m.hidden) continue;
+    const k = sortKids((kids.get(m.domain) || []).filter((x) => !x.hidden));
+    out.append(siteRow(m, 0, k));
+    shown++;
+    if (!tree.closed.has(m.domain)) for (const c of k) { out.append(siteRow(c, 1, null)); shown++; }
+  }
+  const hidden = all.filter((s) => s.hidden).length;
+  $("sitesEmpty").textContent = shown ? "" : all.length ? "Everything is hidden. Restore sites in Settings." : "No sites yet. Add one above.";
+  const allBox = $("siteAll");
+  allBox.checked = shown > 0 && [...tree.sel].length >= shown;
+  $("btnHideOpen").disabled = !all.some((s) => s.status === "open" && !s.hidden);
+  renderHidden(all, hidden);
+  treeCount();
   // desync card
   const sel = $("strategy");
   if (!sel.options.length) {
@@ -272,13 +318,12 @@ function renderSites() {
   }
   if (document.activeElement !== sel) sel.value = S.settings.desyncStrategy;
   $("desyncCard").classList.toggle("hidden", !S.status.desyncAvailable);
-  $("desyncHead").classList.toggle("hidden", !S.status.desyncAvailable);
-  $("desyncState").textContent = S.status.desyncRunning ? "running" : S.settings.desync ? "idle (no desync sites)" : "disabled in Settings";
+  $("desyncState").textContent = S.status.desyncRunning ? "running" : S.settings.desync ? "idle" : "off in Settings";
 }
 
 $("btnTune").addEventListener("click", (e) => busy(e.target, "Tuning…", async () => {
   const out = clear($("tuneOut"));
-  out.append(h("div", { class: "result muted" }, "Trying each strategy against your desync sites…"));
+  out.append(h("div", { class: "result muted" }, "Trying each strategy…"));
   const extra = $("siteDomain").value.trim() ? [$("siteDomain").value.trim()] : [];
   const r = await api("/api/autotune", { extra });
   clear(out).append(h("div", { class: "result" },
@@ -293,7 +338,7 @@ async function loadExits() {
   try { r = await api("/api/exits"); } catch (e) { clear(list).append(h("div", { class: "muted" }, e.message)); return; }
   clear(list);
   for (const o of r.options) {
-    const label = o.name === "Smart-Exit" ? "Automatic (WARP → fastest node)" : o.name;
+    const label = o.name === "Smart-Exit" ? "Automatic" : o.name;
     list.append(h("div", {
       class: "item click" + (o.name === r.now ? " sel" : ""),
       onclick: () => api("/api/exit/select", { name: o.name }).then(() => { toast("Exit: " + label); loadExits(); }).catch((e) => toast(e.message, true)),
@@ -315,6 +360,7 @@ $("btnFastest").addEventListener("click", (e) => busy(e.target, "Measuring…", 
 
 // ---------- sources ----------
 function renderSources() {
+  $("pnOff").classList.toggle("hidden", !!S.settings.publicNodes);
   if (document.activeElement !== $("regions")) $("regions").value = S.settings.excludeRegions || "";
   const key = JSON.stringify(S.settings.providers);
   if ($("srcList").dataset.key === key) return; // keep test results visible between polls
@@ -345,14 +391,14 @@ $("btnRegions").addEventListener("click", (e) => busy(e.target, "Saving…", asy
 
 // ---------- settings ----------
 const TOGGLES = [
-  ["tun", "Whole-device mode", "Covers every app, not just one browser (TUN). Needs administrator rights.", (S) => S.platform.full],
-  ["desync", "DPI desync tier", "Unblock sites without any third-party server where possible (GoodbyeDPI).", (S) => S.status.desyncAvailable],
-  ["warp", "Cloudflare WARP tier", "Prefer Cloudflare over community nodes for tunneled sites.", () => true],
-  ["blockAds", "Block ads & trackers", "Drops known ad domains for the whole device.", () => true],
-  ["remoteLists", "Use the shared blocked-site list", "Keeps a community list of blocked sites up to date from the LiberationDPI repo.", () => true],
-  ["autostart", "Start with Windows", "Starts in the tray at logon (no UAC prompt).", (S) => S.platform.full],
-  ["notifyFallback", "Warn when using community nodes", "Notify me when WARP fails and volunteer servers take over.", () => true],
-  ["checkUpdates", "Check for updates daily", "Only checks; never installs without asking.", () => true],
+  ["tun", "Whole-device mode", "Covers every app. Needs administrator rights.", (S) => S.platform.full],
+  ["desync", "DPI desync", "Unblock sites with no server involved.", (S) => S.status.desyncAvailable],
+  ["publicNodes", "Allow volunteer public nodes", "Backup when WARP can't connect. Operators can see sites you visit.", () => true],
+  ["notifyFallback", "Notify when the route changes", "Alert me when blocked sites switch between WARP and public nodes.", () => true],
+  ["blockAds", "Block ads & trackers", "For the whole device.", () => true],
+  ["remoteLists", "Shared blocked-site list", "Keep the community list up to date.", () => true],
+  ["autostart", "Start with Windows", "Runs in the tray at logon.", (S) => S.platform.full],
+  ["checkUpdates", "Check for updates", "Never installs without asking.", () => true],
 ];
 function renderSettings() {
   const box = $("toggles");
@@ -495,7 +541,7 @@ function catSummary(st) {
       (st.covered && st.covered.length ? " · " + st.covered.length + " already in your list" : "") +
       (st.added ? " · " + st.added + " added" : "")),
     found.length ? h("div", { class: "steps" }, found.map((x) => h("span", { class: "tag " + (x.added ? "ok" : "warn") }, x.domain + " · " + x.verdict))) : null,
-    by("unreachable").length ? h("div", { class: "muted small", style: "margin-top:8px" }, "Unreachable means it failed on every path: the site may be down, or blocked too hard for every exit right now.") : null));
+    by("unreachable").length ? h("div", { class: "muted small", style: "margin-top:8px" }, "Unreachable: down, or blocked on every path right now.") : null));
 }
 
 function applyScan(st) {
@@ -549,3 +595,57 @@ $("catScan").addEventListener("click", async () => {
   } catch (e) { toast(e.message, true); }
 });
 $("catStop").addEventListener("click", () => api("/api/catalog/cancel", {}).catch((e) => toast(e.message, true)));
+
+// ---------- site scans (tree) ----------
+function startSiteScan(domains, all, btn) {
+  return busy(btn, "Scanning…", async () => {
+    await api("/api/sites/scan", { domains, all });
+    watchSiteScan();
+  });
+}
+function watchSiteScan() {
+  clearInterval(tree.poll);
+  $("siteProg").hidden = false;
+  $("btnScanStop").hidden = false;
+  for (const id of ["btnScanSel", "btnScanAll"]) $(id).disabled = true;
+  const tick = async () => {
+    try {
+      const st = await api("/api/catalog/status");
+      $("siteBar").style.width = (st.total ? Math.round((st.done / st.total) * 100) : 0) + "%";
+      $("siteMsg").textContent = st.running ? "Scanning " + st.done + " / " + st.total + (st.current ? " · " + st.current : "") : (st.error === "stopped" ? "Stopped. " : "Done. ") + (st.added ? st.added + " related unblocked." : "");
+      if (!st.running) {
+        clearInterval(tree.poll);
+        $("btnScanStop").hidden = true;
+        $("btnScanAll").disabled = false;
+        treeCount();
+        await refresh();
+        setTimeout(() => { $("siteProg").hidden = true; }, 6000);
+      }
+    } catch (e) { clearInterval(tree.poll); toast(e.message, true); }
+  };
+  tree.poll = setInterval(tick, 1200);
+  tick();
+}
+$("btnScanSel").addEventListener("click", (e) => startSiteScan([...tree.sel], false, e.target));
+$("btnScanAll").addEventListener("click", (e) => startSiteScan([], true, e.target));
+$("btnScanStop").addEventListener("click", () => api("/api/catalog/cancel", {}).catch((e) => toast(e.message, true)));
+$("btnHideOpen").addEventListener("click", () => api("/api/sites", { action: "hide_open" }).then(() => { toast("Unblocked sites hidden. Restore them in Settings."); refresh(); }).catch((e) => toast(e.message, true)));
+$("siteAll").addEventListener("change", (e) => {
+  tree.sel.clear();
+  if (e.target.checked) document.querySelectorAll("#siteTree .trow .dom").forEach((d) => tree.sel.add(d.textContent));
+  renderSites(true);
+});
+
+// ---------- hidden sites (Settings) ----------
+function renderHidden(all, count) {
+  $("hiddenCard").classList.toggle("hidden", !count);
+  if (!count) return;
+  const list = clear($("hiddenList"));
+  for (const s of all.filter((x) => x.hidden)) {
+    list.append(h("label", { class: "check vis" }, h("input", { type: "checkbox", checked: false,
+      onchange: () => api("/api/sites", { action: "show", domain: s.domain }).then(() => { toast("Shown on Sites"); refresh(); }).catch((e) => toast(e.message, true)) }),
+      s.domain, s.status ? h("span", { class: "tag " + (STATUS_TAG[s.status] || ["", ""])[1] }, s.status) : null));
+  }
+}
+$("btnShowAll").addEventListener("click", () => api("/api/sites", { action: "show_all" }).then(() => { toast("All sites shown"); refresh(); }).catch((e) => toast(e.message, true)));
+$("btnPnOn").addEventListener("click", () => api("/api/settings", { publicNodes: true }).then(() => { toast("Public nodes allowed"); refresh(); }).catch((e) => toast(e.message, true)));

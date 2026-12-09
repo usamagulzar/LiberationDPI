@@ -180,19 +180,15 @@ func parallel[T any](limit int, items []T, fn func(T)) {
 	wg.Wait()
 }
 
-// discoverLocked classifies candidate hosts on the ladder (direct → desync →
-// tunnel) and optionally adds the blocked ones. The caller holds e.op;
-// desync is left stopped and the caller restores it.
-func (e *Engine) discoverLocked(ctx context.Context, hosts []string, add bool, strategy string) []RelatedResult {
-	cands := usable(hosts, e.Sites(), "")
-	if len(cands) == 0 {
-		return nil
-	}
+// classifyLocked tests each host on the ladder (direct → desync → tunnel) and
+// returns open | desync | tunnel | unreachable per host. The caller holds
+// e.op; desync is left stopped and the caller restores it.
+func (e *Engine) classifyLocked(ctx context.Context, cands []string, strategy string) map[string]string {
 	s := e.Store.Get()
 	e.desync.Stop()
-	results := make(map[string]*RelatedResult, len(cands))
+	verdict := make(map[string]string, len(cands))
 	for _, h := range cands {
-		results[h] = &RelatedResult{Host: h, Domain: settings.RuleDomain(h), Verdict: "unreachable"}
+		verdict[h] = "unreachable"
 	}
 	var mu sync.Mutex
 	var failing []string
@@ -200,7 +196,7 @@ func (e *Engine) discoverLocked(ctx context.Context, hosts []string, add bool, s
 	parallel(8, cands, func(h string) {
 		if probe.Reach(ctx, direct, h).OK {
 			mu.Lock()
-			results[h].Verdict = "open"
+			verdict[h] = "open"
 			mu.Unlock()
 			return
 		}
@@ -215,7 +211,7 @@ func (e *Engine) discoverLocked(ctx context.Context, hosts []string, add bool, s
 			parallel(8, failing, func(h string) {
 				if probe.Reach(ctx, direct, h).OK {
 					mu.Lock()
-					results[h].Verdict = "desync"
+					verdict[h] = "desync"
 					mu.Unlock()
 					return
 				}
@@ -232,21 +228,39 @@ func (e *Engine) discoverLocked(ctx context.Context, hosts []string, add bool, s
 		parallel(6, failing, func(h string) {
 			if probe.Reach(ctx, pc, h).OK {
 				mu.Lock()
-				results[h].Verdict = "tunnel"
+				verdict[h] = "tunnel"
 				mu.Unlock()
 			}
 		})
 	}
+	return verdict
+}
 
+// discoverLocked classifies candidate hosts found under a main site (parent)
+// and records them: blocked ones are routed, open ones are kept for the tree
+// but need no routing. The caller holds e.op.
+func (e *Engine) discoverLocked(ctx context.Context, hosts []string, add bool, strategy, parent string) []RelatedResult {
+	cands := usable(hosts, e.Sites(), parent)
+	if len(cands) == 0 {
+		return nil
+	}
+	verdict := e.classifyLocked(ctx, cands, strategy)
 	out := make([]RelatedResult, 0, len(cands))
 	var toAdd []settings.Site
 	for _, h := range cands {
-		r := results[h]
-		if add && (r.Verdict == "desync" || r.Verdict == "tunnel") {
-			toAdd = append(toAdd, settings.Site{Domain: r.Domain, Method: r.Verdict})
-			r.Added = true
+		r := RelatedResult{Host: h, Domain: settings.RuleDomain(h), Verdict: verdict[h]}
+		if add {
+			switch r.Verdict {
+			case "desync", "tunnel":
+				toAdd = append(toAdd, settings.Site{Domain: r.Domain, Method: r.Verdict, Parent: parent, Status: r.Verdict})
+				r.Added = true
+			case "open":
+				if parent != "" { // keep it in the tree, but it is not routed
+					toAdd = append(toAdd, settings.Site{Domain: r.Domain, Method: settings.MethodTunnel, Parent: parent, Status: "open"})
+				}
+			}
 		}
-		out = append(out, *r)
+		out = append(out, r)
 	}
 	if len(toAdd) > 0 {
 		_, err := e.Store.Update(func(st *settings.Settings) error {
@@ -298,7 +312,7 @@ func (e *Engine) Related(ctx context.Context, raw string, add bool) ([]RelatedRe
 	if len(hosts) == 0 {
 		return nil, errors.New("couldn't load " + domain + " to scan it; check it opens first (Diagnose)")
 	}
-	res := e.discoverLocked(ctx, hosts, add, s.DesyncStrategy)
+	res := e.discoverLocked(ctx, hosts, add, s.DesyncStrategy, domain)
 	if add && countAdded(res) > 0 {
 		go func() { _ = e.Apply(context.Background()) }()
 	}
@@ -355,7 +369,7 @@ capture:
 	e.op.Lock()
 	defer e.op.Unlock()
 	defer e.restoreDesync()
-	res := e.discoverLocked(ctx, hosts, add, e.Store.Get().DesyncStrategy)
+	res := e.discoverLocked(ctx, hosts, add, e.Store.Get().DesyncStrategy, "")
 	if add && countAdded(res) > 0 {
 		go func() { _ = e.Apply(context.Background()) }()
 	}

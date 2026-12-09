@@ -15,7 +15,7 @@
     <button class="nav" data-page="sites">Sites</button>
     <button class="nav" data-page="catalog">Catalog</button>
     <button class="nav" data-page="exits">Exits</button>
-    <button class="nav" data-page="sources">Node sources</button>
+    <button class="nav" data-page="sources">Public nodes</button>
     <button class="nav" data-page="settings">Settings</button>
     <button class="nav" data-page="logs">Logs</button>
     <div class="side-foot" id="ver"></div>
@@ -40,12 +40,12 @@
       </div>
       <p class="muted small" id="modeHelp"></p>
 
-      <h3>How traffic escapes</h3>
+      <h3>Your route</h3>
       <div class="ladder" id="ladder"></div>
 
       <div class="grid2">
         <div class="card">
-          <div class="label">Blocked sites go through</div>
+          <div class="label">Blocked sites use</div>
           <div class="big" id="route">—</div>
           <div class="muted small" id="routeDetail"></div>
           <div class="row gap">
@@ -54,10 +54,10 @@
           </div>
         </div>
         <div class="card">
-          <div class="label">Quick check a site</div>
+          <div class="label">Add a site</div>
           <div class="row gap">
             <input id="quickDomain" placeholder="e.g. x.com" autocomplete="off">
-            <button class="btn primary" id="btnQuick">Diagnose &amp; add</button>
+            <button class="btn primary" id="btnQuick">Test &amp; add</button>
           </div>
           <div id="quickOut"></div>
         </div>
@@ -66,30 +66,40 @@
 
     <section class="page" id="page-sites">
       <h2>Blocked sites</h2>
-      <p class="muted">Each site uses the cheapest method that works. <b>Desync</b> keeps it direct and private (no third party). <b>Tunnel</b> sends it through WARP, then community nodes. Use <i>Diagnose</i> and the app picks for you.</p>
       <div class="card row gap">
-        <input id="siteDomain" placeholder="Domain or URL, e.g. https://x.com" autocomplete="off">
-        <button class="btn primary" id="btnDiag">Diagnose &amp; add</button>
-        <select id="siteMethod"><option value="tunnel">Tunnel</option><option value="desync">Desync</option></select>
-        <button class="btn" id="btnAddSite">Add manually</button>
+        <input id="siteDomain" placeholder="Add a site, e.g. x.com" autocomplete="off">
+        <button class="btn primary" id="btnDiag">Test &amp; add</button>
       </div>
       <div id="diagOut"></div>
-      <table class="tbl" id="siteTable"><thead><tr><th>Domain</th><th>Method</th><th></th></tr></thead><tbody></tbody></table>
+
+      <div class="toolbar">
+        <label class="check"><input type="checkbox" id="siteAll"> <span id="siteSelCount">Select all</span></label>
+        <span class="grow"></span>
+        <button class="btn" id="btnScanSel" disabled>Scan selected</button>
+        <button class="btn" id="btnScanAll">Scan all</button>
+        <button class="btn" id="btnHideOpen" title="Hide sites that turned out not to be blocked">Hide unblocked</button>
+        <button class="btn" id="btnScanStop" hidden>Stop</button>
+      </div>
+      <div id="siteProg" hidden><div class="bar"><i id="siteBar"></i></div><div class="muted small" id="siteMsg"></div></div>
+      <div class="tree" id="siteTree"></div>
       <p class="muted small" id="sitesEmpty"></p>
 
-      <h3>Learn from browsing</h3>
-      <div class="card">
-        <p class="muted small">Sites load pieces from other domains that scanning can't see. Press Learn, open the blocked site in your browser, and the app notes every domain it contacts and unblocks the ones that need it. Works best with whole-device mode on.</p>
-        <div class="row gap">
-          <select id="learnSecs"><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="15">15 seconds</option></select>
-          <button class="btn primary" id="btnLearn">Learn</button>
-          <span class="muted small" id="learnState"></span>
+      <details class="adv">
+        <summary>Learn from browsing</summary>
+        <div class="card">
+          <p class="muted small">Press Learn, then open the blocked site. Every domain it uses gets unblocked.</p>
+          <div class="row gap">
+            <select id="learnSecs"><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="15">15 seconds</option></select>
+            <button class="btn primary" id="btnLearn">Learn</button>
+            <span class="muted small" id="learnState"></span>
+          </div>
+          <div id="learnOut"></div>
         </div>
-        <div id="learnOut"></div>
-      </div>
+      </details>
 
-      <h3 id="desyncHead">DPI desync engine</h3>
-      <div class="card" id="desyncCard">
+      <details class="adv" id="desyncCard">
+        <summary id="desyncHead">DPI desync engine</summary>
+        <div class="card">
         <div class="row gap wrap">
           <label class="label">Strategy</label>
           <select id="strategy"></select>
@@ -97,12 +107,13 @@
           <span class="muted small" id="desyncState"></span>
         </div>
         <div id="tuneOut"></div>
-      </div>
+        </div>
+      </details>
     </section>
 
     <section class="page" id="page-catalog">
       <h2>Site catalog</h2>
-      <p class="muted">Tick the sites you care about, then scan. The app tests each one on <b>your</b> connection (direct, then desync, then the tunnel) and adds only the ones that are actually blocked for you. Sites that already open are left alone.</p>
+      <p class="muted">Tick sites and scan. Only the ones blocked on your connection are added.</p>
       <div class="card">
         <div class="row gap">
           <input id="catSearch" placeholder="Search sites or categories…" autocomplete="off">
@@ -110,8 +121,8 @@
           <button class="btn" id="catNone">Clear</button>
         </div>
         <div class="row gap catbar">
-          <label class="check"><input type="checkbox" id="catAdd" checked> Add blocked sites automatically</label>
-          <label class="check"><input type="checkbox" id="catHide" checked> Hide ones already in my list</label>
+          <label class="check"><input type="checkbox" id="catAdd" checked> Add blocked ones</label>
+          <label class="check"><input type="checkbox" id="catHide" checked> Hide added sites</label>
           <span class="grow"></span>
           <span class="muted small" id="catCount">0 selected</span>
           <button class="btn primary" id="catScan">Scan selected</button>
@@ -125,10 +136,10 @@
 
     <section class="page" id="page-exits">
       <h2>Exits</h2>
-      <p class="muted">Automatic uses Cloudflare WARP first and falls back to the fastest community node. You can pin one instead.</p>
+      <p class="muted">Automatic uses WARP first. Pin an exit if you prefer.</p>
       <div class="row gap wrap">
         <button class="btn primary" id="btnAuto">Use automatic</button>
-        <button class="btn" id="btnFastest">Find fastest (speed-tests top 5)</button>
+        <button class="btn" id="btnFastest">Find fastest</button>
         <button class="btn" id="btnTestAll">Re-test all</button>
         <span class="muted" id="exitBusy"></span>
       </div>
@@ -137,8 +148,9 @@
     </section>
 
     <section class="page" id="page-sources">
-      <h2>Community node sources</h2>
-      <p class="warnbox">These are free servers run by volunteers. Their operators can see which sites you visit (not the content of HTTPS pages). They are only used when WARP is unavailable, and only for sites in your list (or everything in Global mode).</p>
+      <h2>Public nodes</h2>
+      <div class="banner info hidden" id="pnOff"><div class="grow">Public nodes are off. WARP is used alone.</div><button class="btn primary" id="btnPnOn">Allow</button></div>
+      <p class="warnbox">Free servers run by volunteers. Their operators can see which sites you visit. Used only when WARP fails.</p>
       <div class="row gap wrap">
         <button class="btn" id="btnTestSrc">Test sources</button>
         <span class="muted" id="srcBusy"></span>
@@ -158,7 +170,7 @@
           <input id="regions" class="grow">
           <button class="btn" id="btnRegions">Save</button>
         </div>
-        <div class="muted small">Default skips nodes in mainland China.</div>
+        
       </div>
     </section>
 
@@ -168,9 +180,16 @@
 
       <div class="card">
         <div class="label">Browser proxy (optional)</div>
-        <p class="muted small">Whole-device mode already covers every app. If you turn it off, point a browser extension (ZeroOmega) at this SOCKS5/HTTP address:</p>
+        <p class="muted small">Only needed if whole-device mode is off. Point a browser extension at this address:</p>
         <div class="row gap"><code id="proxyAddr"></code><button class="btn" id="btnCopy">Copy</button>
           <input id="port" type="number" min="1024" max="65535" class="narrow"><button class="btn" id="btnPort">Change port</button></div>
+      </div>
+
+      <div class="card hidden" id="hiddenCard">
+        <div class="label">Hidden sites</div>
+        <p class="muted small">Tick a site to show it on the Sites page again.</p>
+        <div id="hiddenList"></div>
+        <button class="btn" id="btnShowAll">Show all</button>
       </div>
 
       <div class="card">

@@ -119,7 +119,7 @@ func (e *Engine) Diagnose(ctx context.Context, raw string, add bool) (*Diagnosis
 		}
 		strategy := s.DesyncStrategy
 		_, err := e.Store.Update(func(st *settings.Settings) error {
-			st.Sites = append(st.Sites, settings.Site{Domain: domain, Method: method})
+			st.Sites = append(st.Sites, settings.Site{Domain: domain, Method: method, Status: d.Verdict})
 			st.Removed = without(st.Removed, domain)
 			if d.Strategy != "" {
 				st.DesyncStrategy = d.Strategy
@@ -132,7 +132,7 @@ func (e *Engine) Diagnose(ctx context.Context, raw string, add bool) (*Diagnosis
 			// A site rarely works alone: find the images/API/CDN domains it
 			// loads and unblock those too.
 			if hosts := e.scanHosts(ctx, domain, strategy); len(hosts) > 0 {
-				d.Related = e.discoverLocked(ctx, hosts, true, strategy)
+				d.Related = e.discoverLocked(ctx, hosts, true, strategy, domain)
 			}
 			go func() { _ = e.Apply(context.Background()) }()
 		}
@@ -141,10 +141,14 @@ func (e *Engine) Diagnose(ctx context.Context, raw string, add bool) (*Diagnosis
 }
 
 func (e *Engine) exitLabel() string {
-	if e.warpProfile() != nil && e.Store.Get().WARP {
-		return "Cloudflare WARP (community nodes as backup)"
+	st := e.Store.Get()
+	switch {
+	case e.warpProfile() != nil && st.WARP && st.PublicNodes:
+		return "Cloudflare WARP (public nodes as backup)"
+	case e.warpProfile() != nil && st.WARP:
+		return "Cloudflare WARP"
 	}
-	return "community nodes"
+	return "public nodes"
 }
 
 func (e *Engine) allPass(ctx context.Context, c *http.Client, domains []string) bool {

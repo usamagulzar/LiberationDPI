@@ -177,7 +177,7 @@ func menu(e *engine.Engine) []tray.Item {
 		{Separator: true},
 		{ID: idTun, Label: "Whole-device mode", Checked: s.TUN, Disabled: !sysx.IsAdmin()},
 		{ID: idDesync, Label: "DPI desync tier", Checked: s.Desync, Disabled: !st.DesyncAvailable},
-		{ID: idWarp, Label: "Cloudflare WARP tier", Checked: s.WARP},
+		{ID: idWarp, Label: "Allow volunteer public nodes", Checked: s.PublicNodes},
 		{Separator: true},
 		{ID: idQuit, Label: "Quit"},
 	}
@@ -202,7 +202,7 @@ func onMenu(e *engine.Engine, id int, open func()) {
 	case idDesync:
 		change(func(s *settings.Settings) { s.Desync = !s.Desync })
 	case idWarp:
-		change(func(s *settings.Settings) { s.WARP = !s.WARP })
+		change(func(s *settings.Settings) { s.PublicNodes = !s.PublicNodes })
 	case idQuit:
 		tray.Quit()
 	}
@@ -215,7 +215,7 @@ func label(st engine.Status, s settings.Settings) string {
 	switch st.Phase {
 	case engine.PhaseRunning:
 		if st.OnCommunity {
-			return "Protected (community node)"
+			return "Protected (public node)"
 		}
 		return "Protected"
 	case engine.PhaseDegraded:

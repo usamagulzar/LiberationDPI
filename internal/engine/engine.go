@@ -76,8 +76,9 @@ type Engine struct {
 	Notify  func(title, text string, warn bool)
 	Changed func() // status changed (tray refresh)
 
-	op   sync.Mutex // serializes start/stop/apply/diagnose
-	scan scanState
+	op       sync.Mutex // serializes start/stop/apply/diagnose
+	scan     scanState
+	exitKind string // "warp" | "public": the last exit seen, to notice switches
 
 	mu         sync.Mutex
 	st         Status
@@ -304,7 +305,11 @@ func (e *Engine) apply(ctx context.Context) error {
 		}
 	}
 	if s.WARP && e.warpProfile() == nil {
-		e.warn("Cloudflare WARP could not be registered on this network; using community nodes only (Settings → Register to retry)")
+		if s.PublicNodes {
+			e.warn("Cloudflare WARP is not reachable here, so public nodes are carrying blocked sites.")
+		} else {
+			e.warn("Cloudflare WARP is not reachable here. Turn on public nodes in Settings to unblock sites anyway.")
+		}
 	}
 
 	// 4. Desync tier.
@@ -312,8 +317,8 @@ func (e *Engine) apply(ctx context.Context) error {
 		e.warn("DPI desync: " + err.Error())
 	}
 
-	if len(s.Providers) == 0 && e.warpProfile() == nil {
-		e.warn("No exit is configured (WARP off and no node sources); tunnel sites will go direct")
+	if (!s.PublicNodes || len(s.Providers) == 0) && e.warpProfile() == nil && !s.WARP {
+		e.warn("No exit is available, so sites that need the tunnel will go direct.")
 	}
 	e.mu.Lock()
 	e.restarts = 0
@@ -407,7 +412,7 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 	exe, _ := os.Executable()
 	opts := core.Options{
 		Secret: randomSecret(), ControllerPort: ctrlPort, ProbePort: probePort,
-		ExeName: filepath.Base(exe), Warp: e.warpProfile(), Sites: e.Sites(),
+		ExeName: filepath.Base(exe), Warp: e.warpProfile(), Sites: settings.Active(e.Sites()),
 	}
 	cfg, err := core.Build(s, opts)
 	if err != nil {
@@ -447,7 +452,7 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 
 func (e *Engine) desyncDomains() []string {
 	var d []string
-	for _, st := range e.Sites() {
+	for _, st := range settings.Active(e.Sites()) {
 		if st.Method == settings.MethodDesync {
 			d = append(d, st.Domain)
 		}
@@ -635,11 +640,26 @@ func (e *Engine) checkHealth(ctx context.Context) {
 	}
 	delay := px[last].LastDelay()
 	e.mu.Lock()
-	prevCommunity := e.st.OnCommunity
 	e.st.Route, e.st.Exit, e.st.ExitDelay, e.st.OnCommunity, e.st.Nodes = route, px[core.GroupExit].Now, delay, onCommunity, nodes
+	kind := ""
+	switch {
+	case strings.HasPrefix(last, "WARP"):
+		kind = "warp"
+	case onCommunity:
+		kind = "public"
+	}
+	prevKind := e.exitKind
+	if kind != "" {
+		e.exitKind = kind
+	}
 	e.mu.Unlock()
-	if onCommunity && !prevCommunity && e.warpProfile() != nil && e.Store.Get().NotifyFallback {
-		e.Notify("Using community nodes", "WARP is unreachable, so blocked sites now go through volunteer servers. Avoid logging in to sensitive accounts.", true)
+	// Tell the user whenever blocked sites move between WARP and public nodes.
+	if kind != "" && prevKind != "" && kind != prevKind && e.Store.Get().NotifyFallback {
+		if kind == "public" {
+			e.Notify("Switched to public nodes", "Cloudflare WARP isn't answering, so blocked sites now use volunteer servers. Avoid signing in to banking or email.", true)
+		} else {
+			e.Notify("Back on Cloudflare WARP", "Blocked sites are using Cloudflare WARP again.", false)
+		}
 	}
 
 	res, err := ctrl.GroupDelay(ctx, core.GroupSmart, 6000)
@@ -660,7 +680,7 @@ func (e *Engine) checkHealth(ctx context.Context) {
 		e.setPhase(PhaseDegraded, "No exit is answering; refreshing node sources")
 		e.Notify("LiberationDPI", "No working exit right now. Refreshing node sources…", true)
 		for _, p := range e.Store.Get().Providers {
-			if p.Enabled {
+			if p.Enabled && e.Store.Get().PublicNodes {
 				k := settings.ProviderKey(p.Name)
 				_ = ctrl.RefreshProvider(ctx, k)
 				_ = ctrl.HealthcheckProvider(ctx, k)

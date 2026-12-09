@@ -74,7 +74,7 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 	providers := map[string]any{}
 	var use []string
 	for _, p := range s.Providers {
-		if !p.Enabled {
+		if !p.Enabled || !s.PublicNodes { // volunteer nodes only when the user allows them
 			continue
 		}
 		key := settings.ProviderKey(p.Name)

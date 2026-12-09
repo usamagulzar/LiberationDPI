@@ -111,3 +111,18 @@ func TestGroupLinesAndCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeFieldsAndActive(t *testing.T) {
+	l := ParseList("x.com twimg.com t.co desync\n")
+	if len(l) != 3 || l[0].Parent != "" || l[1].Parent != "x.com" || l[2].Parent != "x.com" {
+		t.Fatalf("parents wrong: %+v", l)
+	}
+	all := MergeSites(nil, []Site{{Domain: "a.com", Method: "tunnel", Status: "open"}, {Domain: "b.com", Method: "desync", Parent: "a.com", Status: "desync"}, {Domain: "c.com", Parent: "c.com", Status: "bogus"}}, nil)
+	if len(all) != 3 || all[2].Parent != "" || all[2].Status != "" {
+		t.Fatalf("cleanSites: %+v", all)
+	}
+	act := Active(all)
+	if len(act) != 2 {
+		t.Fatalf("open sites must not be routed: %+v", act)
+	}
+}

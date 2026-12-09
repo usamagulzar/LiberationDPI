@@ -41,6 +41,13 @@ type Provider struct {
 type Site struct {
 	Domain string `json:"domain"`
 	Method string `json:"method"`
+	// Parent is the main site this one was found under (shown as a tree).
+	Parent string `json:"parent,omitempty"`
+	// Status is the last test result: open | desync | tunnel | unreachable.
+	// Sites that are "open" need no help and are left out of the routing rules.
+	Status string `json:"status,omitempty"`
+	// Hidden keeps a site off the Sites page (Settings lists hidden sites).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // Settings is persisted as settings.json.
@@ -50,6 +57,7 @@ type Settings struct {
 	Desync         bool       `json:"desync"`
 	DesyncStrategy string     `json:"desyncStrategy"`
 	WARP           bool       `json:"warp"`
+	PublicNodes    bool       `json:"publicNodes"` // allow volunteer community nodes as a last resort
 	BlockAds       bool       `json:"blockAds"`
 	RemoteLists    bool       `json:"remoteLists"`
 	MixedPort      int        `json:"mixedPort"`
@@ -195,20 +203,31 @@ func (s *Settings) Sanitize() {
 }
 
 func cleanSites(in []Site) []Site {
-	m := map[string]string{}
+	m := map[string]Site{}
 	for _, st := range in {
 		d, err := NormalizeDomain(st.Domain)
 		if err != nil {
 			continue
 		}
+		st.Domain = d
 		if st.Method != MethodDesync {
 			st.Method = MethodTunnel
 		}
-		m[d] = st.Method
+		if p, err := NormalizeDomain(st.Parent); err != nil || p == d {
+			st.Parent = ""
+		} else {
+			st.Parent = p
+		}
+		switch st.Status {
+		case "open", "desync", "tunnel", "unreachable":
+		default:
+			st.Status = ""
+		}
+		m[d] = st
 	}
 	out := make([]Site, 0, len(m))
-	for d, mth := range m {
-		out = append(out, Site{Domain: d, Method: mth})
+	for _, st := range m {
+		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
 	return out
@@ -255,8 +274,24 @@ func ParseList(text string) []Site {
 				}
 			}
 		}
-		for _, d := range doms {
-			out = append(out, Site{Domain: d, Method: m})
+		for i, d := range doms {
+			st := Site{Domain: d, Method: m}
+			if i > 0 {
+				st.Parent = doms[0] // the first domain on a line is the main site
+			}
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// Active drops sites that were tested and need no help, so they are not
+// routed through anything.
+func Active(sites []Site) []Site {
+	out := make([]Site, 0, len(sites))
+	for _, s := range sites {
+		if s.Status != "open" {
+			out = append(out, s)
 		}
 	}
 	return out

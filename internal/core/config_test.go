@@ -30,8 +30,25 @@ func groupNames(m map[string]any) []string {
 	return n
 }
 
+func TestPublicNodesOffByDefault(t *testing.T) {
+	s := settings.Default()
+	o := Options{Secret: "s", ControllerPort: 1, ProbePort: 2,
+		Warp: &warp.Profile{PrivateKey: "p", PublicKey: "q", IPv4: "172.16.0.2"}}
+	m := build(t, s, o)
+	if got := strings.Join(groupNames(m), ","); got != "Exit,WARP-Auto,Smart-Exit" {
+		t.Errorf("groups = %s", got)
+	}
+	if _, ok := m["proxy-providers"]; ok {
+		t.Error("no community providers unless allowed")
+	}
+}
+
 func TestBuildSmartWithWarpAndNodes(t *testing.T) {
 	s := settings.Default()
+	if s.PublicNodes {
+		t.Error("volunteer nodes must be off by default")
+	}
+	s.PublicNodes = true
 	o := Options{Secret: "s3cret", ControllerPort: 1234, ProbePort: 5678, ExeName: "LiberationDPI.exe",
 		Warp:  &warp.Profile{PrivateKey: "priv", PublicKey: "pub", IPv4: "172.16.0.2", Reserved: []int{1, 2, 3}},
 		Sites: []settings.Site{{Domain: "x.com", Method: settings.MethodTunnel}, {Domain: "yt.com", Method: settings.MethodDesync}}}

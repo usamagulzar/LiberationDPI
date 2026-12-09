@@ -152,6 +152,16 @@ func (s *Server) routes() http.Handler {
 		}
 		return nil, s.E.StartScan(in.Domains, in.Add)
 	})
+	api("/api/sites/scan", func(r *http.Request) (any, error) {
+		var in struct {
+			Domains []string `json:"domains"`
+			All     bool     `json:"all"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.E.StartRetest(in.Domains, in.All)
+	})
 	api("/api/catalog/status", func(*http.Request) (any, error) { return s.E.ScanStatus(), nil })
 	api("/api/catalog/cancel", func(*http.Request) (any, error) { s.E.CancelScan(); return nil, nil })
 	api("/api/autotune", func(r *http.Request) (any, error) {
@@ -262,19 +272,18 @@ type siteView struct {
 	Domain string `json:"domain"`
 	Method string `json:"method"`
 	Shared bool   `json:"shared"`
+	Parent string `json:"parent,omitempty"`
+	Status string `json:"status,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
 }
 
 func (s *Server) state(r *http.Request) (any, error) {
 	set := s.E.Store.Get()
 	set.Trusted = nil
 	remote := s.E.RemoteDomains()
-	local := map[string]bool{}
-	for _, st := range set.Sites {
-		local[st.Domain] = true
-	}
 	var sites []siteView
 	for _, st := range s.E.Sites() {
-		sites = append(sites, siteView{st.Domain, st.Method, remote[st.Domain] && !local[st.Domain]})
+		sites = append(sites, siteView{st.Domain, st.Method, remote[st.Domain], st.Parent, st.Status, st.Hidden})
 	}
 	return map[string]any{
 		"version":    s.E.Version,
@@ -293,6 +302,7 @@ type settingsPatch struct {
 	Desync         *bool   `json:"desync"`
 	DesyncStrategy *string `json:"desyncStrategy"`
 	WARP           *bool   `json:"warp"`
+	PublicNodes    *bool   `json:"publicNodes"`
 	BlockAds       *bool   `json:"blockAds"`
 	RemoteLists    *bool   `json:"remoteLists"`
 	MixedPort      *int    `json:"mixedPort"`
@@ -348,6 +358,7 @@ func (s *Server) updateSettings(r *http.Request) (any, error) {
 		setb(&st.TUN, p.TUN, true)
 		setb(&st.Desync, p.Desync, true)
 		setb(&st.WARP, p.WARP, true)
+		setb(&st.PublicNodes, p.PublicNodes, true)
 		setb(&st.BlockAds, p.BlockAds, true)
 		setb(&st.RemoteLists, p.RemoteLists, true)
 		setb(&st.Autostart, p.Autostart, false)
@@ -366,23 +377,67 @@ func (s *Server) updateSettings(r *http.Request) (any, error) {
 
 func (s *Server) sites(r *http.Request) (any, error) {
 	var in struct {
-		Action string `json:"action"` // add | remove | method
-		Domain string `json:"domain"`
-		Method string `json:"method"`
+		Action  string   `json:"action"` // add | remove | method | hide | show | hide_open | show_all
+		Domain  string   `json:"domain"`
+		Domains []string `json:"domains"`
+		Method  string   `json:"method"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	d, err := settings.NormalizeDomain(in.Domain)
-	if err != nil {
-		return nil, err
+	remote := s.E.RemoteDomains()
+	current := map[string]settings.Site{}
+	for _, x := range s.E.Sites() {
+		current[x.Domain] = x
+	}
+	var d string
+	switch in.Action {
+	case "hide_open", "show_all":
+	default:
+		var err error
+		if d, err = settings.NormalizeDomain(in.Domain); err != nil {
+			return nil, err
+		}
 	}
 	m := settings.MethodTunnel
 	if in.Method == settings.MethodDesync {
 		m = settings.MethodDesync
 	}
-	remote := s.E.RemoteDomains()
-	_, err = s.E.Store.Update(func(st *settings.Settings) error {
+	// setHidden writes a local override for a site, keeping everything else.
+	setHidden := func(st *settings.Settings, dom string, hidden bool) {
+		cur, ok := current[dom]
+		if !ok {
+			return
+		}
+		cur.Hidden = hidden
+		var keep []settings.Site
+		for _, x := range st.Sites {
+			if x.Domain != dom {
+				keep = append(keep, x)
+			}
+		}
+		st.Sites = append(keep, cur)
+	}
+	_, err := s.E.Store.Update(func(st *settings.Settings) error {
+		switch in.Action {
+		case "hide", "show":
+			setHidden(st, d, in.Action == "hide")
+			return nil
+		case "hide_open":
+			for dom, x := range current {
+				if x.Status == "open" {
+					setHidden(st, dom, true)
+				}
+			}
+			return nil
+		case "show_all":
+			for dom, x := range current {
+				if x.Hidden {
+					setHidden(st, dom, false)
+				}
+			}
+			return nil
+		}
 		var keep []settings.Site
 		for _, x := range st.Sites {
 			if x.Domain != d {
@@ -392,7 +447,16 @@ func (s *Server) sites(r *http.Request) (any, error) {
 		st.Sites = keep
 		switch in.Action {
 		case "add", "method":
-			st.Sites = append(st.Sites, settings.Site{Domain: d, Method: m})
+			ns := settings.Site{Domain: d, Method: m}
+			if in.Action == "method" { // keep where it sits in the tree
+				old := current[d]
+				ns.Parent, ns.Hidden = old.Parent, old.Hidden
+				ns.Status = old.Status
+				if ns.Status == "open" {
+					ns.Status = ""
+				}
+			}
+			st.Sites = append(st.Sites, ns)
 			var rm []string
 			for _, x := range st.Removed {
 				if x != d {
@@ -404,6 +468,24 @@ func (s *Server) sites(r *http.Request) (any, error) {
 			if remote[d] {
 				st.Removed = append(st.Removed, d)
 			}
+			// children of a removed main site become main sites on their own
+			for i := range st.Sites {
+				if st.Sites[i].Parent == d {
+					st.Sites[i].Parent = ""
+				}
+			}
+			for dom, x := range current {
+				if x.Parent == d {
+					x.Parent = ""
+					var k2 []settings.Site
+					for _, y := range st.Sites {
+						if y.Domain != dom {
+							k2 = append(k2, y)
+						}
+					}
+					st.Sites = append(k2, x)
+				}
+			}
 		default:
 			return errors.New("unknown action")
 		}
@@ -411,6 +493,10 @@ func (s *Server) sites(r *http.Request) (any, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	switch in.Action {
+	case "hide", "show", "hide_open", "show_all":
+		return nil, nil // view-only change: no need to rebuild the engine
 	}
 	go func() { _ = s.E.Apply(context.Background()) }()
 	return nil, nil

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiberationDPI</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><img src="icon.svg" alt=""><span>LiberationDPI</span></div>
+    <button class="nav active" data-page="home">Home</button>
+    <button class="nav" data-page="sites">Sites</button>
+    <button class="nav" data-page="exits">Exits</button>
+    <button class="nav" data-page="sources">Node sources</button>
+    <button class="nav" data-page="settings">Settings</button>
+    <button class="nav" data-page="logs">Logs</button>
+    <div class="side-foot" id="ver"></div>
+  </nav>
+  <main>
+    <div id="banners"></div>
+
+    <section class="page active" id="page-home">
+      <div class="hero card">
+        <div class="hero-left">
+          <div class="shield" id="shield"></div>
+          <div>
+            <div class="hero-title" id="phaseTitle">Starting…</div>
+            <div class="muted" id="phaseMsg"></div>
+          </div>
+        </div>
+        <div class="seg" id="modeSeg">
+          <button data-mode="smart">Smart</button>
+          <button data-mode="global">Global</button>
+          <button data-mode="off">Off</button>
+        </div>
+      </div>
+      <p class="muted small" id="modeHelp"></p>
+
+      <h3>How traffic escapes</h3>
+      <div class="ladder" id="ladder"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="label">Blocked sites go through</div>
+          <div class="big" id="route">—</div>
+          <div class="muted small" id="routeDetail"></div>
+          <div class="row gap">
+            <button class="btn" id="btnSpeed">Speed test</button>
+            <span class="muted" id="speedOut"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="label">Quick check a site</div>
+          <div class="row gap">
+            <input id="quickDomain" placeholder="e.g. x.com" autocomplete="off">
+            <button class="btn primary" id="btnQuick">Diagnose &amp; add</button>
+          </div>
+          <div id="quickOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-sites">
+      <h2>Blocked sites</h2>
+      <p class="muted">Each site uses the cheapest method that works. <b>Desync</b> keeps it direct and private (no third party). <b>Tunnel</b> sends it through WARP, then community nodes. Use <i>Diagnose</i> and the app picks for you.</p>
+      <div class="card row gap">
+        <input id="siteDomain" placeholder="Domain or URL, e.g. https://x.com" autocomplete="off">
+        <button class="btn primary" id="btnDiag">Diagnose &amp; add</button>
+        <select id="siteMethod"><option value="tunnel">Tunnel</option><option value="desync">Desync</option></select>
+        <button class="btn" id="btnAddSite">Add manually</button>
+      </div>
+      <div id="diagOut"></div>
+      <table class="tbl" id="siteTable"><thead><tr><th>Domain</th><th>Method</th><th></th></tr></thead><tbody></tbody></table>
+      <p class="muted small" id="sitesEmpty"></p>
+
+      <h3 id="desyncHead">DPI desync engine</h3>
+      <div class="card" id="desyncCard">
+        <div class="row gap wrap">
+          <label class="label">Strategy</label>
+          <select id="strategy"></select>
+          <button class="btn" id="btnTune">Auto-tune</button>
+          <span class="muted small" id="desyncState"></span>
+        </div>
+        <div id="tuneOut"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-exits">
+      <h2>Exits</h2>
+      <p class="muted">Automatic uses Cloudflare WARP first and falls back to the fastest community node. You can pin one instead.</p>
+      <div class="row gap wrap">
+        <button class="btn primary" id="btnAuto">Use automatic</button>
+        <button class="btn" id="btnFastest">Find fastest (speed-tests top 5)</button>
+        <button class="btn" id="btnTestAll">Re-test all</button>
+        <span class="muted" id="exitBusy"></span>
+      </div>
+      <div id="fastOut"></div>
+      <div class="list" id="exitList"></div>
+    </section>
+
+    <section class="page" id="page-sources">
+      <h2>Community node sources</h2>
+      <p class="warnbox">These are free servers run by volunteers. Their operators can see which sites you visit (not the content of HTTPS pages). They are only used when WARP is unavailable, and only for sites in your list (or everything in Global mode).</p>
+      <div class="row gap wrap">
+        <button class="btn" id="btnTestSrc">Test sources</button>
+        <span class="muted" id="srcBusy"></span>
+      </div>
+      <div class="list" id="srcList"></div>
+      <div class="card">
+        <div class="label">Add a subscription</div>
+        <div class="row gap wrap">
+          <input id="srcName" placeholder="Name">
+          <input id="srcUrl" class="grow" placeholder="https://… (Clash/Mihomo format)">
+          <button class="btn" id="btnAddSrc">Add</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">Skip nodes whose name matches (regex)</div>
+        <div class="row gap">
+          <input id="regions" class="grow">
+          <button class="btn" id="btnRegions">Save</button>
+        </div>
+        <div class="muted small">Default skips nodes in mainland China.</div>
+      </div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <h2>Settings</h2>
+      <div class="card settings" id="toggles"></div>
+
+      <div class="card">
+        <div class="label">Browser proxy (optional)</div>
+        <p class="muted small">Whole-device mode already covers every app. If you turn it off, point a browser extension (ZeroOmega) at this SOCKS5/HTTP address:</p>
+        <div class="row gap"><code id="proxyAddr"></code><button class="btn" id="btnCopy">Copy</button>
+          <input id="port" type="number" min="1024" max="65535" class="narrow"><button class="btn" id="btnPort">Change port</button></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Cloudflare WARP</div>
+        <div class="row gap"><span id="warpState" class="muted"></span><button class="btn" id="btnWarp">Register new device</button></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Versions</div>
+        <div class="row gap wrap">
+          <span id="appVer"></span><button class="btn" id="btnUpd">Check for update</button>
+          <button class="btn primary hidden" id="btnUpdApply">Install update</button>
+        </div>
+        <div class="row gap wrap">
+          <span id="coreVer"></span><button class="btn" id="btnCoreUpd">Update engine</button>
+        </div>
+        <div class="muted small" id="updOut"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Maintenance</div>
+        <div class="row gap wrap">
+          <button class="btn" id="btnFolder">Open data folder</button>
+          <button class="btn" id="btnRetry">Restart engine</button>
+          <button class="btn" id="btnQuit">Quit</button>
+          <button class="btn danger" id="btnUninstall">Uninstall</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-logs">
+      <h2>Logs</h2>
+      <pre id="logs"></pre>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

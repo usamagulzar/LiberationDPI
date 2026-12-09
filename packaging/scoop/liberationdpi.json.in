@@ -1,0 +1,32 @@
+{
+    "version": "@VERSION@",
+    "description": "Unblocks censored sites with the cheapest private path that works: direct, DPI desync, Cloudflare WARP, then community nodes.",
+    "homepage": "https://github.com/usamagulzar/LiberationDPI",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/usamagulzar/LiberationDPI/releases/download/v@VERSION@/LiberationDPI-windows-amd64.exe#/LiberationDPI.exe",
+            "hash": "@HASH_AMD64@"
+        },
+        "arm64": {
+            "url": "https://github.com/usamagulzar/LiberationDPI/releases/download/v@VERSION@/LiberationDPI-windows-arm64.exe#/LiberationDPI.exe",
+            "hash": "@HASH_ARM64@"
+        }
+    },
+    "bin": "LiberationDPI.exe",
+    "shortcuts": [["LiberationDPI.exe", "LiberationDPI"]],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/usamagulzar/LiberationDPI/releases/download/v$version/LiberationDPI-windows-amd64.exe#/LiberationDPI.exe"
+            },
+            "arm64": {
+                "url": "https://github.com/usamagulzar/LiberationDPI/releases/download/v$version/LiberationDPI-windows-arm64.exe#/LiberationDPI.exe"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}

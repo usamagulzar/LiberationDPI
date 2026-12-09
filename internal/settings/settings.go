@@ -1,0 +1,332 @@
+// Package settings holds the user's configuration and validates every value
+// that ends up inside the generated Mihomo config.
+package settings
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/usamagulzar/liberationdpi/internal/paths"
+)
+
+// Modes.
+const (
+	ModeSmart  = "smart"  // only listed sites are unblocked; everything else is direct
+	ModeGlobal = "global" // everything goes through the exit
+	ModeOff    = "off"    // engine stopped
+)
+
+// Site methods, in escalation order.
+const (
+	MethodDesync = "desync" // direct connection, packets reshaped by GoodbyeDPI (no third party)
+	MethodTunnel = "tunnel" // routed through WARP, then community nodes
+)
+
+// Provider is a community proxy subscription.
+type Provider struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+	Desc    string `json:"desc,omitempty"`
+}
+
+// Site is a blocked domain and how to unblock it.
+type Site struct {
+	Domain string `json:"domain"`
+	Method string `json:"method"`
+}
+
+// Settings is persisted as settings.json.
+type Settings struct {
+	Mode           string     `json:"mode"`
+	TUN            bool       `json:"tun"`
+	Desync         bool       `json:"desync"`
+	DesyncStrategy string     `json:"desyncStrategy"`
+	WARP           bool       `json:"warp"`
+	BlockAds       bool       `json:"blockAds"`
+	RemoteLists    bool       `json:"remoteLists"`
+	MixedPort      int        `json:"mixedPort"`
+	ExcludeRegions string     `json:"excludeRegions"`
+	Providers      []Provider `json:"providers"`
+	Sites          []Site     `json:"sites"`
+	Autostart      bool       `json:"autostart"`
+	CheckUpdates   bool       `json:"checkUpdates"`
+	NotifyFallback bool       `json:"notifyFallback"`
+	// Trusted maps an asset name to the SHA-256 the user accepted for a
+	// download that GitHub publishes no checksum for.
+	Trusted map[string]string `json:"trusted,omitempty"`
+	// Removed remembers remote-list domains the user deleted locally.
+	Removed []string `json:"removed,omitempty"`
+}
+
+// DefaultProviders are the community feeds from v1.2.x (checked live then).
+func DefaultProviders() []Provider {
+	return []Provider{
+		{Name: "NoMoreWalls", URL: "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.yml", Enabled: true, Desc: "Pre-filtered, ~90 nodes, updated hourly. Best speed/size ratio."},
+		{Name: "Ermaozi", URL: "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml", Enabled: true, Desc: "~165 nodes incl. hysteria2/vless/trojan. Updated daily."},
+		{Name: "TS-SF Fly", URL: "https://raw.githubusercontent.com/ts-sf/fly/main/clash", Enabled: true, Desc: "~200 vmess nodes, speed-tested at build time. Updated daily."},
+		{Name: "Ruk1ng001", URL: "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/clash.yaml", Enabled: false, Desc: "Small (~15 usable nodes). Failover only."},
+		{Name: "Anaer", URL: "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml", Enabled: false, Desc: "~1,800 nodes. Large pool, slower health checks."},
+		{Name: "V2RayAggregator", URL: "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_yaml.yml", Enabled: false, Desc: "~4,000 nodes (1 MB). Heavy; last resort."},
+	}
+}
+
+// Default returns first-run settings.
+func Default() Settings {
+	return Settings{
+		Mode:           ModeSmart,
+		TUN:            true,
+		Desync:         true,
+		DesyncStrategy: "modern",
+		WARP:           true,
+		BlockAds:       false,
+		RemoteLists:    true,
+		MixedPort:      40000,
+		ExcludeRegions: `🇨🇳|中国|china`,
+		Providers:      DefaultProviders(),
+		Autostart:      true,
+		CheckUpdates:   true,
+		NotifyFallback: true,
+		Trusted:        map[string]string{},
+	}
+}
+
+var domainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
+// NormalizeDomain turns "https://www.X.com/path", "*.x.com" or "+.x.com" into
+// "www.x.com" / "x.com" and rejects anything that is not a plain hostname,
+// so nothing user-typed can inject extra fields into a rule line.
+func NormalizeDomain(in string) (string, error) {
+	s := strings.ToLower(strings.TrimSpace(in))
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.LastIndex(s, "@"); i >= 0 {
+		s = s[i+1:]
+	}
+	if i := strings.LastIndex(s, ":"); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimPrefix(s, "*.")
+	s = strings.TrimPrefix(s, "+.")
+	s = strings.Trim(s, ".")
+	if len(s) > 253 || !domainRe.MatchString(s) {
+		return "", fmt.Errorf("%q is not a valid domain", in)
+	}
+	return s, nil
+}
+
+// ValidateProvider checks a user-added subscription.
+func ValidateProvider(p Provider) (Provider, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	p.URL = strings.TrimSpace(p.URL)
+	if p.Name == "" || len(p.Name) > 60 {
+		return p, errors.New("name must be 1-60 characters")
+	}
+	if ProviderKey(p.Name) == "" {
+		return p, errors.New("name needs at least one letter or digit")
+	}
+	u, err := url.Parse(p.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return p, errors.New("URL must start with https:// (or http://)")
+	}
+	return p, nil
+}
+
+var keyRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// ProviderKey is the provider's id inside the Mihomo config.
+func ProviderKey(name string) string {
+	return strings.Trim(keyRe.ReplaceAllString(strings.ToLower(name), "-"), "-")
+}
+
+// ValidateRegex checks a user-supplied exclude pattern.
+func ValidateRegex(s string) error {
+	if s == "" {
+		return nil
+	}
+	_, err := regexp.Compile("(?i)(" + s + ")")
+	return err
+}
+
+// Sanitize repairs invalid or missing values after loading.
+func (s *Settings) Sanitize() {
+	d := Default()
+	switch s.Mode {
+	case ModeSmart, ModeGlobal, ModeOff:
+	default:
+		s.Mode = d.Mode
+	}
+	if s.MixedPort < 1024 || s.MixedPort > 65535 {
+		s.MixedPort = d.MixedPort
+	}
+	if s.DesyncStrategy == "" {
+		s.DesyncStrategy = d.DesyncStrategy
+	}
+	if ValidateRegex(s.ExcludeRegions) != nil {
+		s.ExcludeRegions = d.ExcludeRegions
+	}
+	if s.Trusted == nil {
+		s.Trusted = map[string]string{}
+	}
+	var ps []Provider
+	seen := map[string]bool{}
+	for _, p := range s.Providers {
+		p, err := ValidateProvider(p)
+		k := ProviderKey(p.Name)
+		if err != nil || seen[k] {
+			continue
+		}
+		seen[k] = true
+		ps = append(ps, p)
+	}
+	s.Providers = ps
+	s.Sites = cleanSites(s.Sites)
+}
+
+func cleanSites(in []Site) []Site {
+	m := map[string]string{}
+	for _, st := range in {
+		d, err := NormalizeDomain(st.Domain)
+		if err != nil {
+			continue
+		}
+		if st.Method != MethodDesync {
+			st.Method = MethodTunnel
+		}
+		m[d] = st.Method
+	}
+	out := make([]Site, 0, len(m))
+	for d, mth := range m {
+		out = append(out, Site{Domain: d, Method: mth})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	return out
+}
+
+// MergeSites layers the user's own list over the shared remote list. Local
+// entries win; remote entries the user removed stay removed.
+func MergeSites(remote, local []Site, removed []string) []Site {
+	gone := map[string]bool{}
+	for _, d := range removed {
+		gone[d] = true
+	}
+	all := []Site{}
+	for _, r := range remote {
+		if !gone[r.Domain] {
+			all = append(all, r)
+		}
+	}
+	all = append(all, local...) // later entries override earlier ones in cleanSites
+	return cleanSites(all)
+}
+
+// ParseList reads the shared list format: "domain [desync|tunnel]" per line,
+// with # comments.
+func ParseList(text string) []Site {
+	var out []Site
+	for _, line := range strings.Split(text, "\n") {
+		if i := strings.Index(line, "#"); i >= 0 {
+			line = line[:i]
+		}
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		d, err := NormalizeDomain(f[0])
+		if err != nil {
+			continue
+		}
+		m := MethodTunnel
+		if len(f) > 1 && f[1] == MethodDesync {
+			m = MethodDesync
+		}
+		out = append(out, Site{Domain: d, Method: m})
+	}
+	return out
+}
+
+// Store is a concurrency-safe, persisted Settings.
+type Store struct {
+	mu   sync.Mutex
+	path string
+	s    Settings
+	// FirstRun is true when no settings file existed.
+	FirstRun bool
+}
+
+// Open loads settings from disk, falling back to defaults.
+func Open(p paths.Paths) (*Store, error) {
+	st := &Store{path: p.Settings}
+	b, err := os.ReadFile(p.Settings)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		st.s = Default()
+		st.FirstRun = true
+		return st, st.save()
+	case err != nil:
+		return nil, err
+	}
+	s := Default()
+	if err := json.Unmarshal(b, &s); err != nil {
+		// Corrupt file: keep a copy and start fresh rather than refuse to run.
+		_ = os.Rename(p.Settings, p.Settings+".corrupt")
+		s = Default()
+	}
+	s.Sanitize()
+	st.s = s
+	return st, st.save()
+}
+
+// Get returns a deep copy.
+func (st *Store) Get() Settings {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return clone(st.s)
+}
+
+// Update applies fn to a copy, sanitizes, saves, and swaps it in.
+func (st *Store) Update(fn func(*Settings) error) (Settings, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	c := clone(st.s)
+	if err := fn(&c); err != nil {
+		return clone(st.s), err
+	}
+	c.Sanitize()
+	old := st.s
+	st.s = c
+	if err := st.save(); err != nil {
+		st.s = old
+		return clone(old), err
+	}
+	return clone(c), nil
+}
+
+func (st *Store) save() error {
+	b, err := json.MarshalIndent(st.s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return paths.WriteFileAtomic(st.path, b, 0o600)
+}
+
+func clone(s Settings) Settings {
+	b, _ := json.Marshal(s)
+	var c Settings
+	_ = json.Unmarshal(b, &c)
+	if c.Trusted == nil {
+		c.Trusted = map[string]string{}
+	}
+	return c
+}

@@ -1,0 +1,24 @@
+# LiberationDPI shared blocked-site list
+#
+# The app downloads this file (when "Use the shared blocked-site list" is on)
+# and merges it with each user's own list. Users can remove any entry locally.
+#
+# Format: one domain per line, optionally followed by a method:
+#   example.com            -> tunnel (WARP, then community nodes)
+#   example.com desync     -> direct with DPI desync (no third-party server)
+# Subdomains are included automatically. Lines starting with # are comments.
+#
+# Send a pull request to add a site that is blocked for you, after checking it
+# with Sites -> "Diagnose & add". Prefer "desync" when diagnosis shows it works:
+# it is faster and more private.
+
+# Social / messaging
+bsky.app
+bsky.social
+telegram.org
+t.me
+telegram.me
+
+# News
+aljazeera.com
+aljazeera.net

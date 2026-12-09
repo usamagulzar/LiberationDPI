@@ -1,0 +1,62 @@
+name: Release
+
+# Push a tag like v2.0.0 to build, checksum and publish a release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./...
+
+      - name: Windows resources (icon + manifest)
+        continue-on-error: true # the exe still works without an embedded icon
+        run: |
+          go install github.com/tc-hib/go-winres@v0.3.3
+          go run ./tools/genicon assets/icon.png
+          VER="${GITHUB_REF_NAME#v}"
+          go-winres simply --arch amd64,arm64 --icon assets/icon.png --manifest gui \
+            --product-name LiberationDPI --file-description "LiberationDPI" \
+            --product-version "$VER" --file-version "$VER" \
+            --copyright "Usama Gulzar, MIT License" --out rsrc
+          ls -la rsrc_*.syso
+
+      - name: Build
+        run: |
+          mkdir -p dist
+          LDFLAGS="-s -w -X main.version=${GITHUB_REF_NAME}"
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS -H windowsgui" -o dist/LiberationDPI-windows-amd64.exe .
+          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS -H windowsgui" -o dist/LiberationDPI-windows-arm64.exe .
+          rm -f rsrc_*.syso
+          GOOS=linux  GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/LiberationDPI-linux-amd64 .
+          GOOS=linux  GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/LiberationDPI-linux-arm64 .
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/LiberationDPI-darwin-arm64 .
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/LiberationDPI-darwin-amd64 .
+
+      - name: Checksums and Scoop manifest
+        run: |
+          cd dist
+          sha256sum LiberationDPI-* > SHA256SUMS
+          VER="${GITHUB_REF_NAME#v}"
+          H64=$(grep 'windows-amd64.exe' SHA256SUMS | cut -d' ' -f1)
+          HARM=$(grep 'windows-arm64.exe' SHA256SUMS | cut -d' ' -f1)
+          sed -e "s/@VERSION@/$VER/g" -e "s/@HASH_AMD64@/$H64/" -e "s/@HASH_ARM64@/$HARM/" \
+            ../packaging/scoop/liberationdpi.json.in > liberationdpi.json
+          cat SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "LiberationDPI $GITHUB_REF_NAME" --generate-notes

@@ -5,6 +5,8 @@ const ICON = {
   wand: '<svg viewBox="0 0 24 24"><path d="m4 20 11-11"/><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/><path d="m19 12 .6 1.4L21 14l-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z"/></svg>',
   tunnel: '<svg viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 18v-3"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg>',
+  off: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.3 6.3 11.4 11.4"/></svg>',
+  desync: '<svg viewBox="0 0 24 24"><path d="M4 8h10"/><path d="M4 16h16"/><path d="m16 5 4 3-4 3"/></svg>',
   reload: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>',
 };
 const h = (tag, attrs = {}, ...kids) => {
@@ -21,22 +23,31 @@ const iconBtn = (name, title, on, extra = {}) => h("button", { class: "icon", ti
 
 let tab = null, page = "", failed = {}, status = null, verdicts = {}, busy = false, reloadHint = false;
 
+// One row per site: hosts that failed here plus every site already set in the
+// app for this page, even when nothing fails now.
 function groups() {
-  const m = {};
-  for (const u of Object.keys(failed)) {
+  const rows = new Map();
+  const get = (key) => { if (!rows.has(key)) rows.set(key, { host: key, n: 0, err: "", method: null }); return rows.get(key); };
+  for (const [u, err] of Object.entries(failed)) {
     let host = ""; try { host = new URL(u).hostname; } catch { continue; }
-    (m[host] ||= { host, n: 0, err: failed[u] }).n++;
+    const r = status && status.routed && status.routed[host];
+    const g = get(r ? r.domain : host);
+    g.n++; g.err = g.err || err;
+    if (r) g.method = r.method;
   }
-  return Object.values(m).sort((a, b) => b.n - a.n);
+  if (status && status.sites) for (const s of status.sites) get(s.domain).method = s.method;
+  return [...rows.values()].sort((a, b) => (b.n > 0) - (a.n > 0) || b.n - a.n || a.host.localeCompare(b.host));
 }
+const failedHosts = () => [...new Set(Object.keys(failed).map((u) => { try { return new URL(u).hostname; } catch { return ""; } }).filter(Boolean))];
+const statusPath = () => "/ext/status?hosts=" + encodeURIComponent(failedHosts().join(",")) + "&page=" + encodeURIComponent(page || "");
 
 async function load() {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const t = tab ? await chrome.runtime.sendMessage({ type: "failed", tabId: tab.id }) : { page: "", urls: {} };
   page = t.page; failed = t.urls || {};
-  const hosts = groups().map((g) => g.host).join(",");
+  if (!page && tab && tab.url) { try { page = new URL(tab.url).hostname; } catch {} }
   try {
-    status = await call("/ext/status" + (hosts ? "?hosts=" + encodeURIComponent(hosts) : ""));
+    status = await call(statusPath());
     render();
   } catch (e) { fail(e); }
 }
@@ -69,7 +80,7 @@ async function run(fn) {
   busy = true; render();
   try { await fn(); } catch (e) { if (e.code === "noapp" || e.code === "badkey") { busy = false; return fail(e); } verdicts._err = e.message; }
   busy = false;
-  try { status = await call("/ext/status?hosts=" + encodeURIComponent(groups().map((g) => g.host).join(","))); } catch {}
+  try { status = await call(statusPath()); } catch {}
   render();
 }
 
@@ -81,7 +92,7 @@ const test = (hosts) => run(async () => {
 });
 const manual = (host, method) => run(async () => {
   await call("/ext/add", { hosts: [host], method, parent: page });
-  verdicts[host] = method; reloadHint = true;
+  reloadHint = true;
 });
 
 function render() {
@@ -101,14 +112,14 @@ function render() {
     on ? seg : "");
 
   const gs = groups();
-  const todo = gs.filter((g) => !status.routed[g.host] && !verdicts[g.host]);
+  const todo = gs.filter((g) => g.n > 0 && !g.method && !verdicts[g.host]);
   const bar = h("div", { class: "bar" },
-    h("h4", {}, `Failed on this page (${Object.keys(failed).length})`),
+    h("h4", {}, `${page || "This page"} · ${Object.keys(failed).length} failed`),
     iconBtn("wand", "Auto test all", () => test(todo.map((g) => g.host)), { disabled: busy || !todo.length || !on }),
     iconBtn("reload", "Reload page", () => { reloadHint = false; chrome.tabs.reload(tab.id); window.close(); }));
 
   const list = h("div", { class: "list" }, gs.length ? gs.map(row) : h("div", { class: "empty" },
-    h("div", { html: ICON.shield, style: "color:var(--ok)" }), "Nothing failed on this page."));
+    h("div", { html: ICON.shield, style: "color:var(--ok)" }), "Nothing failed and nothing is set for this page."));
 
   app.replaceChildren(st, bar,
     verdicts._err ? h("div", { class: "notice" }, verdicts._err) : "",
@@ -118,16 +129,17 @@ function render() {
 }
 
 function row(g) {
-  const routed = status.routed[g.host], v = verdicts[g.host];
-  const label = routed ? `via ${routed}` : v === "open" ? "opens fine" : v === "unreachable" ? "unreachable" : v ? `added: ${v}` : "";
-  const cls = routed || v === "desync" || v === "tunnel" ? "ok" : v === "unreachable" ? "bad" : v === "open" ? "warn" : "";
-  const dis = busy || status.mode === "off";
+  const v = verdicts[g.host];
+  const note = g.n ? `${g.n} failed · ${g.err.replace("net::ERR_", "")}` : "no errors";
+  const chip = v === "open" ? "opens fine" : v === "unreachable" ? "unreachable" : "";
+  const seg = h("span", { class: "mseg" },
+    ...[["off", "Off: leave alone"], ["desync", "DPI: bypass without a server"], ["tunnel", "WARP: send through the tunnel"]].map(([m, t]) =>
+      h("button", { class: g.method === m ? "on" : "", title: t, "aria-label": t, disabled: busy, html: ICON[m], onclick: () => g.method !== m && manual(g.host, m) })));
   return h("div", { class: "row" },
-    h("div", { class: "name" }, h("b", { title: g.host }, g.host), h("span", { class: "muted small" }, `${g.n} link${g.n > 1 ? "s" : ""} · ${g.err.replace("net::ERR_", "")}`)),
-    label ? h("span", { class: "chip " + cls }, label) : "",
-    iconBtn("wand", "Auto test", () => test([g.host]), { disabled: dis }),
-    iconBtn("tunnel", "Always tunnel", () => manual(g.host, "tunnel"), { disabled: dis }),
-    h("button", { class: "icon", title: "Always desync (bypass DPI)", disabled: dis, onclick: () => manual(g.host, "desync"), html: '<svg viewBox="0 0 24 24"><path d="M4 8h10"/><path d="M4 16h16"/><path d="m16 5 4 3-4 3"/></svg>' }));
+    h("div", { class: "name" }, h("b", { title: g.host }, g.host), h("span", { class: (g.n ? "bad " : "") + "muted small" }, note)),
+    chip ? h("span", { class: "chip " + (v === "unreachable" ? "bad" : "warn") }, chip) : "",
+    seg,
+    iconBtn("wand", "Auto test", () => test([g.host]), { disabled: busy || status.mode === "off" }));
 }
 
 load();

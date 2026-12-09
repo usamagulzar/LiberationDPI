@@ -190,12 +190,29 @@ func (x *extAPI) routes() http.Handler {
 func (x *extAPI) status(r *http.Request) (any, error) {
 	st := x.s.E.Status()
 	set := x.s.E.Store.Get()
-	routed := map[string]string{}
+	type routedBy struct {
+		Domain string `json:"domain"`
+		Method string `json:"method"`
+	}
+	routed := map[string]routedBy{}
 	for _, h := range strings.Split(r.URL.Query().Get("hosts"), ",") {
 		if d, err := settings.NormalizeDomain(h); err == nil {
-			if m, ok := x.s.E.RoutedBy(d); ok {
-				routed[d] = m
+			if dom, m, ok := x.s.E.RoutedBy(d); ok {
+				routed[d] = routedBy{dom, m}
 			}
+		}
+	}
+	type siteOut struct {
+		Domain string `json:"domain"`
+		Method string `json:"method"`
+		Parent string `json:"parent,omitempty"`
+	}
+	var sites []siteOut
+	var pageRule string
+	if p, err := settings.NormalizeDomain(r.URL.Query().Get("page")); err == nil {
+		pageRule = settings.RuleDomain(p)
+		for _, s := range x.s.E.PageSites(pageRule) {
+			sites = append(sites, siteOut{s.Domain, s.Effective(), s.Parent})
 		}
 	}
 	return map[string]any{
@@ -206,6 +223,8 @@ func (x *extAPI) status(r *http.Request) (any, error) {
 		"exitDelay": st.ExitDelay,
 		"version":   x.s.E.Version,
 		"routed":    routed,
+		"page":      pageRule,
+		"sites":     sites,
 	}, nil
 }
 

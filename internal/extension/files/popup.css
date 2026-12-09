@@ -32,3 +32,10 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; s
 .empty { text-align:center; padding:26px 12px; color:var(--muted); }
 input { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; margin:8px 0; }
 button.primary { background:var(--brand); border:0; border-radius:8px; padding:8px 14px; color:#fff; }
+.mseg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex:none; }
+.mseg button { background:var(--panel2); border:0; color:var(--muted); width:30px; height:30px; display:grid; place-items:center; padding:0; }
+.mseg button.on { background:var(--brand); color:#fff; }
+.mseg button:disabled { opacity:.5; cursor:default; }
+.row { gap:6px; } .small.bad { color:var(--bad); }
+body { width:400px; }
+.bar h4 { text-transform: none; letter-spacing: 0; font-size: 12.5px; }

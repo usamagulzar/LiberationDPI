@@ -29,6 +29,7 @@ type Options struct {
 	ExeName        string
 	Warp           *warp.Profile // nil = WARP tier unavailable
 	Sites          []settings.Site
+	Direct         []settings.Site // sites set to Off
 }
 
 const baseExclude = `(?i)(expired|traffic|流量|过期|剩余|订阅|官网|group|频道|telegram)`
@@ -197,6 +198,9 @@ func Rules(s settings.Settings, o Options) []string {
 	}
 	if s.BlockAds {
 		r = append(r, "RULE-SET,ads,REJECT")
+	}
+	for _, st := range o.Direct {
+		r = append(r, "DOMAIN-SUFFIX,"+st.Domain+",DIRECT")
 	}
 	for _, st := range o.Sites {
 		if st.Method == settings.MethodDesync && s.Desync {

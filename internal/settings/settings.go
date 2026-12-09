@@ -27,6 +27,7 @@ const (
 const (
 	MethodDesync = "desync" // direct connection, packets reshaped by GoodbyeDPI (no third party)
 	MethodTunnel = "tunnel" // routed through WARP, then community nodes
+	MethodOff    = "off"    // listed but left alone: direct, no help (also beats a parent's rule)
 )
 
 // Provider is a community proxy subscription.
@@ -212,7 +213,7 @@ func cleanSites(in []Site) []Site {
 			continue
 		}
 		st.Domain = d
-		if st.Method != MethodDesync {
+		if st.Method != MethodDesync && st.Method != MethodOff {
 			st.Method = MethodTunnel
 		}
 		if p, err := NormalizeDomain(st.Parent); err != nil || p == d {
@@ -292,11 +293,31 @@ func ParseList(text string) []Site {
 func Active(sites []Site) []Site {
 	out := make([]Site, 0, len(sites))
 	for _, s := range sites {
-		if s.Status != "open" {
+		if s.Status != "open" && s.Method != MethodOff {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// OffSites are sites the user explicitly set to Off. They get an explicit
+// DIRECT rule so they stay untouched even under a routed parent domain.
+func OffSites(sites []Site) []Site {
+	var out []Site
+	for _, s := range sites {
+		if s.Method == MethodOff {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Effective is how a site is handled now: off, desync or tunnel.
+func (s Site) Effective() string {
+	if s.Status == "open" || s.Method == MethodOff {
+		return MethodOff
+	}
+	return s.Method
 }
 
 // Covers reports whether a rule for one of sites already matches host.

@@ -494,7 +494,7 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 	exe, _ := os.Executable()
 	opts := core.Options{
 		Secret: randomSecret(), ControllerPort: ctrlPort, ProbePort: probePort,
-		ExeName: filepath.Base(exe), Warp: e.warpProfile(), Sites: settings.Active(e.Sites()),
+		ExeName: filepath.Base(exe), Warp: e.warpProfile(), Sites: settings.Active(e.Sites()), Direct: settings.OffSites(e.Sites()),
 	}
 	cfg, err := core.Build(s, opts)
 	if err != nil {

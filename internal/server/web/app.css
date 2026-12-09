@@ -230,7 +230,7 @@ summary.btn.ib::-webkit-details-marker { display: none; }
 .node-name { font-size: 18px; font-weight: 600; word-break: break-all; }
 
 .mseg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.mseg button { background: var(--panel2); border: 0; color: var(--muted); width: 30px; height: 28px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.mseg button { background: var(--panel2); border: 0; color: var(--muted); width: 34px; height: 28px; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .mseg button .svg { width: 15px; height: 15px; }
 .mseg button.on { background: var(--brand); color: #fff; }
 .mseg button:disabled { opacity: .35; cursor: not-allowed; }
@@ -247,3 +247,10 @@ dialog::backdrop { background: #000a; }
 .dlg-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
 #extSteps ol { padding-left: 18px; line-height: 1.6; }
 [hidden] { display: none !important; }
+
+.acts { gap: 8px; }
+.acts .slot { width: 30px; height: 30px; flex: none; }
+.acts .mseg { height: 30px; }
+.trow { min-height: 48px; }
+.trow.d1 .acts { margin-right: 0; }
+.acts .mseg button { height: 30px; }

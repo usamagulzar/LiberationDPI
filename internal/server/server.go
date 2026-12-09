@@ -406,8 +406,9 @@ func (s *Server) sites(r *http.Request) (any, error) {
 		}
 	}
 	m := settings.MethodTunnel
-	if in.Method == settings.MethodDesync {
-		m = settings.MethodDesync
+	switch in.Method {
+	case settings.MethodDesync, settings.MethodOff:
+		m = in.Method
 	}
 	// setHidden writes a local override for a site, keeping everything else.
 	setHidden := func(st *settings.Settings, dom string, hidden bool) {
@@ -509,7 +510,7 @@ func (s *Server) sites(r *http.Request) (any, error) {
 				old := current[d]
 				ns.Parent, ns.Hidden = old.Parent, old.Hidden
 				ns.Status = old.Status
-				if ns.Status == "open" {
+				if ns.Status == "open" && m != settings.MethodOff {
 					ns.Status = ""
 				}
 			}

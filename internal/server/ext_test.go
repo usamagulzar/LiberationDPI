@@ -122,3 +122,30 @@ func TestExtensionAuth(t *testing.T) {
 		t.Errorf("no valid hosts: %d", w.Code)
 	}
 }
+
+func TestExtensionFilesLinkUnderPage(t *testing.T) {
+	s, _ := newTestServer(t)
+	_, _ = s.E.Store.Update(func(st *settings.Settings) error { st.RemoteLists = false; return nil })
+	if _, err := s.E.AddHosts([]string{"cdn.other.net"}, "desync", "page.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]settings.Site{}
+	for _, x := range s.E.Store.Get().Sites {
+		m[x.Domain] = x
+	}
+	if p := m["example.org"]; p.Method != settings.MethodOff || p.Status != "open" {
+		t.Errorf("page should be added as Off: %+v", p)
+	}
+	if c := m["other.net"]; c.Parent != "example.org" {
+		t.Errorf("link not filed under the page: %+v", m)
+	}
+	if got := s.E.PageSites("example.org"); len(got) != 2 {
+		t.Errorf("PageSites = %+v", got)
+	}
+	if act := settings.Active(s.E.Sites()); len(act) != 1 || act[0].Domain != "other.net" {
+		t.Errorf("Active = %+v", act)
+	}
+	if len(settings.OffSites(s.E.Sites())) != 1 {
+		t.Error("OffSites")
+	}
+}

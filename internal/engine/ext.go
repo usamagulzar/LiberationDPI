@@ -68,10 +68,15 @@ func (e *Engine) TestHosts(ctx context.Context, hosts []string, add bool, parent
 			toAdd = append(toAdd, settings.Site{Domain: h, Method: r.Verdict, Parent: p, Status: r.Verdict})
 			r.Added = true
 		}
+		if add && r.Verdict == "open" && parent != "" && parent != h { // keep it in the tree, as Off
+			toAdd = append(toAdd, settings.Site{Domain: h, Method: settings.MethodOff, Parent: parent, Status: "open"})
+		}
 		out = append(out, r)
 	}
 	if len(toAdd) > 0 {
+		haveSites := e.Sites()
 		_, err := e.Store.Update(func(st *settings.Settings) error {
+			st.Sites = ensureParent(st.Sites, haveSites, parent)
 			for _, a := range toAdd {
 				st.Sites = dropSite(st.Sites, a.Domain)
 				st.Removed = without(st.Removed, a.Domain)
@@ -98,7 +103,7 @@ func (e *Engine) AddHosts(hosts []string, method, parent string) (int, error) {
 	if len(hs) == 0 {
 		return 0, errors.New("no valid hosts")
 	}
-	if method != settings.MethodDesync {
+	if method != settings.MethodDesync && method != settings.MethodOff {
 		method = settings.MethodTunnel
 	}
 	if p, err := settings.NormalizeDomain(parent); err == nil {
@@ -106,7 +111,9 @@ func (e *Engine) AddHosts(hosts []string, method, parent string) (int, error) {
 	} else {
 		parent = ""
 	}
+	haveSites := e.Sites()
 	_, err := e.Store.Update(func(st *settings.Settings) error {
+		st.Sites = ensureParent(st.Sites, haveSites, parent)
 		for _, h := range hs {
 			p := parent
 			if p == h {
@@ -135,12 +142,40 @@ func dropSite(in []settings.Site, d string) []settings.Site {
 	return out
 }
 
-// RoutedBy says how a host is handled now: "" when no site rule covers it.
-func (e *Engine) RoutedBy(host string) (method string, ok bool) {
-	for _, s := range settings.Active(e.Sites()) {
-		if host == s.Domain || strings.HasSuffix(host, "."+s.Domain) {
-			return s.Method, true
+// ensureParent makes sure the page a link came from is in the list, so the
+// link appears as its child. A page that works on its own is added as Off.
+func ensureParent(local, all []settings.Site, parent string) []settings.Site {
+	if parent == "" {
+		return local
+	}
+	for _, s := range all {
+		if s.Domain == parent {
+			return local
 		}
 	}
-	return "", false
+	return append(local, settings.Site{Domain: parent, Method: settings.MethodOff, Status: "open"})
+}
+
+// RoutedBy returns the list entry that covers host and how it is handled
+// ("off", "desync" or "tunnel"). The most specific entry wins.
+func (e *Engine) RoutedBy(host string) (domain, method string, ok bool) {
+	best := -1
+	for _, s := range e.Sites() {
+		if (host == s.Domain || strings.HasSuffix(host, "."+s.Domain)) && len(s.Domain) > best {
+			best, domain, method, ok = len(s.Domain), s.Domain, s.Effective(), true
+		}
+	}
+	return
+}
+
+// PageSites lists the entries that belong to a page: the page's own entry
+// and everything filed under it, whether or not it fails right now.
+func (e *Engine) PageSites(page string) []settings.Site {
+	var out []settings.Site
+	for _, s := range e.Sites() {
+		if s.Domain == page || s.Parent == page {
+			out = append(out, s)
+		}
+	}
+	return out
 }

@@ -30,6 +30,7 @@ const ICON = {
   more: '<circle cx="5" cy="12" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="19" cy="12" r="1.200"/>',
   tunnel: '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 18v-3"/>',
   desync: '<path d="M4 8h10"/><path d="M4 16h16"/><path d="m16 5 4 3-4 3"/>',
+  off: '<circle cx="12" cy="12" r="8"/><path d="m6.300 6.300 11.400 11.400"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 const svg = (name) => '<svg class="svg" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[name] || "") + "</svg>";
@@ -247,18 +248,22 @@ $("btnSpeed").addEventListener("click", (e) => busy(e.target, "Testing…", asyn
 const tree = { sel: new Set(), closed: new Set(), poll: null };
 const STATUS_TAG = { open: ["open", "mute"], desync: ["desync", "ok"], tunnel: ["tunnel", "ok"], unreachable: ["unreachable", "bad"] };
 
+// Every row has the same three controls: Off / DPI / WARP, then a fixed slot
+// for re-scan (main sites only) and remove, so the columns line up.
 function siteActions(s, extra) {
   const desyncOK = S.status.desyncAvailable && S.settings.desync;
-  const open = s.status === "open";
-  const setM = (m) => m !== s.method && api("/api/sites", { action: "method", domain: s.domain, method: m }).then(() => { toast("Updated"); refresh(); }).catch((er) => toast(er.message, true));
-  const mb = (m, title, dis) => {
-    const b = h("button", { class: s.method === m ? "on" : "", title, "aria-label": title, disabled: dis, onclick: () => setM(m) });
-    b.innerHTML = svg(m);
+  const cur = s.status === "open" || s.method === "off" ? "off" : s.method;
+  const setM = (m) => m !== cur && api("/api/sites", { action: "method", domain: s.domain, method: m }).then(() => { toast("Updated"); refresh(); }).catch((er) => toast(er.message, true));
+  const mb = (m, icon, title, dis) => {
+    const b = h("button", { class: cur === m ? "on" : "", title, "aria-label": title, disabled: dis, onclick: () => setM(m) });
+    b.innerHTML = svg(icon);
     return b;
   };
-  const seg = open ? null : h("span", { class: "mseg" }, mb("tunnel", "Send through the tunnel"), mb("desync", desyncOK ? "Bypass with desync (no server)" : "Desync is off or unavailable", !desyncOK));
-  return h("div", { class: "acts" }, seg, extra,
-    open ? ib("eyeoff", "Hide this site (restore it in Settings)", () => api("/api/sites", { action: "hide", domain: s.domain }).then(() => { toast("Hidden. Restore it in Settings."); refresh(); }).catch((er) => toast(er.message, true))) : null,
+  const seg = h("span", { class: "mseg" },
+    mb("off", "off", "Off: leave this site alone"),
+    mb("desync", "desync", desyncOK ? "DPI: bypass without a server" : "DPI is off or unavailable", !desyncOK),
+    mb("tunnel", "tunnel", "WARP: send through the tunnel"));
+  return h("div", { class: "acts" }, seg, extra || h("span", { class: "slot" }),
     ib("trash", "Remove", () => removeSites([s.domain]), "x"));
 }
 

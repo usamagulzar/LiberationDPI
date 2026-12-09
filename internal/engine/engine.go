@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -76,9 +77,11 @@ type Engine struct {
 	Notify  func(title, text string, warn bool)
 	Changed func() // status changed (tray refresh)
 
-	op       sync.Mutex // serializes start/stop/apply/diagnose
-	scan     scanState
-	exitKind string // "warp" | "public": the last exit seen, to notice switches
+	op        sync.Mutex // serializes start/stop/apply/diagnose
+	scan      scanState
+	exitKind  string      // "warp" | "public": the last exit seen, to notice switches
+	applies   []time.Time // recent apply() starts, to stop restart loops
+	holdUntil time.Time   // apply() is refused until then after a restart storm
 
 	mu         sync.Mutex
 	st         Status
@@ -242,7 +245,72 @@ func (e *Engine) Apply(ctx context.Context) error {
 	return e.apply(ctx)
 }
 
+// Retry clears any restart-loop pause and restarts everything now.
+func (e *Engine) Retry(ctx context.Context) error {
+	e.mu.Lock()
+	e.holdUntil, e.applies = time.Time{}, nil
+	e.mu.Unlock()
+	return e.Apply(ctx)
+}
+
+// callers names the functions that led to apply, for the log.
+func callers() string {
+	pc := make([]uintptr, 8)
+	n := runtime.Callers(3, pc)
+	frames := runtime.CallersFrames(pc[:n])
+	var out []string
+	for {
+		f, more := frames.Next()
+		name := f.Function
+		if i := strings.LastIndex(name, "/"); i >= 0 {
+			name = name[i+1:]
+		}
+		if !strings.HasPrefix(name, "runtime.") && !strings.HasPrefix(name, "net/http") && len(out) < 4 {
+			out = append(out, name)
+		}
+		if !more {
+			break
+		}
+	}
+	return strings.Join(out, " < ")
+}
+
+// guardApply refuses to restart the engine over and over: six restarts in
+// 30 seconds pause it for two minutes instead of cutting the connection in a
+// loop.
+func (e *Engine) guardApply() error {
+	now := time.Now()
+	e.mu.Lock()
+	if now.Before(e.holdUntil) {
+		e.mu.Unlock()
+		return errors.New("the engine was restarting too often and is paused for a moment")
+	}
+	recent := e.applies[:0]
+	for _, t := range e.applies {
+		if now.Sub(t) < 30*time.Second {
+			recent = append(recent, t)
+		}
+	}
+	e.applies = append(recent, now)
+	storm := len(e.applies) >= 6
+	if storm {
+		e.holdUntil = now.Add(2 * time.Minute)
+		e.applies = nil
+	}
+	e.mu.Unlock()
+	if storm {
+		e.Log.Printf("restart loop detected (%s); pausing automatic restarts for 2 minutes", callers())
+		e.setPhase(PhaseError, "The engine kept restarting, so it was paused. Open Logs, then press Retry.")
+		return errors.New("restart loop")
+	}
+	return nil
+}
+
 func (e *Engine) apply(ctx context.Context) error {
+	if err := e.guardApply(); err != nil {
+		return err
+	}
+	e.Log.Printf("applying settings (requested by %s)", callers())
 	s := e.Store.Get()
 	e.mu.Lock()
 	e.st.Legacy = sysx.LegacyInstalled()
@@ -323,6 +391,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	e.mu.Lock()
 	e.restarts = 0
 	e.nextRetry = time.Time{}
+	e.failStreak = 0 // judge the new engine on its own health checks
 	e.mu.Unlock()
 	e.setPhase(PhaseRunning, "Protected")
 	go e.checkHealth(context.Background())
@@ -677,8 +746,12 @@ func (e *Engine) checkHealth(ctx context.Context) {
 	case healthy && phase == PhaseDegraded:
 		e.setPhase(PhaseRunning, "Protected")
 	case !healthy && streak >= 3 && phase == PhaseRunning:
-		e.setPhase(PhaseDegraded, "No exit is answering; refreshing node sources")
-		e.Notify("LiberationDPI", "No working exit right now. Refreshing node sources…", true)
+		msg := "No exit is answering right now."
+		if !e.Store.Get().PublicNodes {
+			msg = "WARP isn't answering. Allow public nodes in Settings to keep blocked sites working."
+		}
+		e.setPhase(PhaseDegraded, msg)
+		e.Notify("LiberationDPI", msg, true)
 		for _, p := range e.Store.Get().Providers {
 			if p.Enabled && e.Store.Get().PublicNodes {
 				k := settings.ProviderKey(p.Name)

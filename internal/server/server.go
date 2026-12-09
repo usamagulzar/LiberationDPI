@@ -207,7 +207,7 @@ func (s *Server) routes() http.Handler {
 		}
 		return nil, s.E.TrustAsset(r.Context(), in.Name, in.SHA256)
 	})
-	api("/api/retry", func(r *http.Request) (any, error) { return nil, s.E.Apply(r.Context()) })
+	api("/api/retry", func(r *http.Request) (any, error) { return nil, s.E.Retry(r.Context()) })
 	api("/api/update/check", func(r *http.Request) (any, error) { return s.E.CheckUpdate(r.Context(), false) })
 	api("/api/update/apply", func(r *http.Request) (any, error) {
 		if err := s.E.ApplyUpdate(r.Context()); err != nil {

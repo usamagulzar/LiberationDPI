@@ -606,7 +606,7 @@ func (e *Engine) Shutdown() {
 func (e *Engine) Run(ctx context.Context) {
 	_ = e.Apply(ctx)
 	go e.refreshRemoteThenReapply(ctx)
-	tick := time.NewTicker(5 * time.Second)
+	tick := time.NewTicker(15 * time.Second) // fewer wakeups; the watchdog is local and cheap
 	defer tick.Stop()
 	n := 0
 	for {
@@ -617,17 +617,17 @@ func (e *Engine) Run(ctx context.Context) {
 		}
 		n++
 		e.watchdog(ctx)
-		if n%24 == 0 { // every 2 minutes
+		if n%20 == 0 && !sysx.OnBattery() { // every 5 minutes, skipped on battery
 			e.checkHealth(ctx)
 		}
 		e.mu.Lock()
 		remoteDue := time.Since(e.lastRemote) > 12*time.Hour
 		updDue := time.Since(e.lastUpdChk) > 24*time.Hour
 		e.mu.Unlock()
-		if remoteDue && n%60 == 0 {
+		if remoteDue && n%20 == 0 && !sysx.OnBattery() {
 			go e.refreshRemoteThenReapply(ctx)
 		}
-		if updDue && n%12 == 0 && e.Store.Get().CheckUpdates {
+		if updDue && n%4 == 0 && e.Store.Get().CheckUpdates {
 			go e.CheckUpdate(ctx, true)
 		}
 	}

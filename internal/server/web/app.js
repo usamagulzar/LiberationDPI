@@ -488,10 +488,19 @@ async function loadLogs() {
 
 // ---------- loop ----------
 refresh();
-setInterval(() => {
-  refresh();
-  if (page === "logs") loadLogs();
-}, 3000);
+// Poll only while the window is visible, and slowly when nothing is changing.
+let pollTimer = 0;
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (document.hidden) return;
+  const busyNow = (S && S.status && S.status.phase !== "running") || page === "logs" || tree.poll || cat.poll;
+  pollTimer = setTimeout(async () => {
+    await refresh();
+    if (page === "logs") loadLogs();
+    schedulePoll();
+  }, busyNow ? 3000 : 10000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); schedulePoll(); } });
 
 // ---------- catalog ----------
 const cat = { cats: [], have: new Set(), sel: new Set(), verdict: new Map(), tags: new Map(), poll: null };
@@ -722,3 +731,5 @@ $("btnExtReset").addEventListener("click", async () => {
   try { await api("/api/ext/reset", {}); toast("New code"); loadExt(); } catch (e) { toast(e.message, true); }
 });
 hydrateIcons();
+
+schedulePoll();

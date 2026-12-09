@@ -371,3 +371,18 @@ func Alert(title, text string) {
 	m, _ := syscall.UTF16PtrFromString(text)
 	SysDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), 0x10)
 }
+
+// OnBattery reports whether the computer runs on battery (not plugged in).
+// Background probing and refreshes are skipped then.
+func OnBattery() bool {
+	var st struct {
+		ACLineStatus        byte
+		BatteryFlag         byte
+		BatteryLifePercent  byte
+		SystemStatusFlag    byte
+		BatteryLifeTime     uint32
+		BatteryFullLifeTime uint32
+	}
+	r, _, _ := SysDLL("kernel32.dll").NewProc("GetSystemPowerStatus").Call(uintptr(unsafe.Pointer(&st)))
+	return r != 0 && st.ACLineStatus == 0
+}

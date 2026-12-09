@@ -62,3 +62,6 @@ func StartMenuShortcut() string { return "" }
 func ReleaseInstance() {}
 
 func Alert(title, text string) {}
+
+// OnBattery is always false off Windows.
+func OnBattery() bool { return false }

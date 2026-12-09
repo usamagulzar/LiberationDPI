@@ -81,12 +81,12 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 		providers[key] = map[string]any{
 			"type":           "http",
 			"url":            p.URL,
-			"interval":       3600,
+			"interval":       21600, // 6 h: fewer downloads
 			"path":           "./providers/" + key + ".yaml",
 			"exclude-type":   "http|socks5|ssr",
 			"exclude-filter": exclude,
 			"health-check": map[string]any{
-				"enable": true, "interval": 600, "timeout": 5000, "lazy": true, "url": healthURL,
+				"enable": true, "interval": 900, "timeout": 5000, "lazy": true, "url": healthURL,
 			},
 		}
 		use = append(use, key)
@@ -128,16 +128,16 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 		cfg["proxies"] = proxies
 		groups = append(groups, map[string]any{
 			"name": GroupWarp, "type": "url-test", "proxies": names,
-			"url": healthURL, "interval": 300, "tolerance": 50, "lazy": false,
+			"url": healthURL, "interval": 600, "tolerance": 50, "lazy": true,
 		})
 		smart = append(smart, GroupWarp)
 	}
 	if len(use) > 0 {
 		groups = append(groups,
 			map[string]any{"name": GroupNodes, "type": "url-test", "use": use,
-				"url": healthURL, "interval": 300, "tolerance": 50, "lazy": true},
+				"url": healthURL, "interval": 600, "tolerance": 50, "lazy": true},
 			map[string]any{"name": GroupNodesFall, "type": "fallback", "use": use,
-				"url": healthURL, "interval": 300, "lazy": true},
+				"url": healthURL, "interval": 600, "lazy": true},
 		)
 		smart = append(smart, GroupNodes)
 	}
@@ -146,7 +146,7 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 	}
 	groups = append(groups, map[string]any{
 		"name": GroupSmart, "type": "fallback", "proxies": smart,
-		"url": healthURL, "interval": 120, "lazy": false,
+		"url": healthURL, "interval": 300, "lazy": true,
 	})
 	exitList := []string{GroupSmart}
 	for _, g := range groups {

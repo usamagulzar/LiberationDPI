@@ -272,3 +272,8 @@ dialog::backdrop { background: #000a; }
 #extSteps { border-top: 1px solid var(--line); padding-top: 10px; }
 #extSteps .srow { border-bottom: 0; }
 #extKey { font-size: 13px !important; color: var(--text) !important; flex: 1; }
+
+.omni.fix { width: 100%; max-width: 360px; margin-top: 4px; }
+#fixOut { width: 100%; max-width: 360px; text-align: left; }
+input.filter { width: 100%; margin: 8px 0 0; }
+textarea { width: 100%; resize: vertical; background: transparent; color: inherit; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; padding: 10px; font: 12px ui-monospace, Consolas, monospace; margin-bottom: 8px; }

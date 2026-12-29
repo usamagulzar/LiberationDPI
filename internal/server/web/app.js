@@ -100,7 +100,7 @@ function msText(ms) { return ms ? ms + " ms" : "—"; }
 
 // ---------- navigation ----------
 let page = "home";
-const SETTINGS_TABS = [["settings", "General"], ["exits", "Exits"], ["sources", "Public nodes"], ["logs", "Logs"]];
+const SETTINGS_TABS = [["settings", "General"], ["exits", "Exits"], ["mine", "My servers"], ["sources", "Public nodes"], ["logs", "Logs"]];
 SETTINGS_TABS.forEach(([id]) => {
   const sec = $("page-" + id);
   sec.prepend(h("div", { class: "subtabs" }, SETTINGS_TABS.map(([pid, label]) => h("button", { class: pid === id ? "on" : "", onclick: () => show(pid) }, label))));
@@ -112,6 +112,7 @@ function show(p) {
   document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.page === navKey));
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("active", s.id === "page-" + p));
   if (p === "exits") loadExits();
+  if (p === "mine") loadNodes();
   if (p === "logs") loadLogs();
   if (p === "settings") loadExt();
   if (p === "catalog") loadCatalog().catch((e) => toast(e.message, true));
@@ -327,12 +328,14 @@ function treeCount() {
   $("siteSelCount").textContent = n ? n + " selected" : "Select all";
   $("btnScan").title = n ? "Scan " + n + " selected" : "Scan all sites";
   $("btnDel").disabled = !n;
+  $("bulkSeg").hidden = !n;
 }
 
 function renderSites(force) {
   const root = $("siteTree");
   if (!force && root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return; // don't yank a dropdown in use
   const all = (S.sites || []);
+  const q = $("siteFilter").value.trim().toLowerCase();
   const byDom = new Map(all.map((s) => [s.domain, s]));
   const kids = new Map();
   const mains = [];
@@ -348,13 +351,17 @@ function renderSites(force) {
   let shown = 0;
   for (const m of mains) {
     if (m.hidden) continue;
-    const k = sortKids((kids.get(m.domain) || []).filter((x) => !x.hidden));
+    let k = sortKids((kids.get(m.domain) || []).filter((x) => !x.hidden));
+    if (q && !m.domain.includes(q)) {
+      k = k.filter((x) => x.domain.includes(q));
+      if (!k.length) continue;
+    }
     out.append(siteRow(m, 0, k));
     shown++;
-    if (!tree.closed.has(m.domain)) for (const c of k) { out.append(siteRow(c, 1, null)); shown++; }
+    if (q || !tree.closed.has(m.domain)) for (const c of k) { out.append(siteRow(c, 1, null)); shown++; }
   }
   const hidden = all.filter((s) => s.hidden).length;
-  $("sitesEmpty").textContent = shown ? "" : all.length ? "Everything is hidden. Restore sites in Settings." : "No sites yet. Add one above.";
+  $("sitesEmpty").textContent = shown ? "" : q ? "Nothing matches." : all.length ? "Everything is hidden. Restore sites in Settings." : "No sites yet. Add one above.";
   const allBox = $("siteAll");
   allBox.checked = shown > 0 && [...tree.sel].length >= shown;
   $("btnHideOpen").disabled = !all.some((s) => s.status === "open" && !s.hidden);
@@ -709,6 +716,42 @@ $("siteAll").addEventListener("change", (e) => {
   if (e.target.checked) document.querySelectorAll("#siteTree .trow .dom").forEach((d) => tree.sel.add(d.textContent));
   renderSites(true);
 });
+
+$("siteFilter").addEventListener("input", () => { tree.sel.clear(); renderSites(true); });
+document.querySelectorAll("#bulkSeg [data-bm]").forEach((b) => b.addEventListener("click", async () => {
+  const list = [...tree.sel];
+  try {
+    for (const domain of list) await api("/api/sites", { action: "method", domain, method: b.dataset.bm });
+    toast("Updated " + list.length);
+  } catch (e) { toast(e.message, true); }
+  refresh();
+}));
+
+// ---------- quick fix (Home) ----------
+$("btnFix").addEventListener("click", (e) => diagnose($("fixDomain"), e.currentTarget, $("fixOut")));
+$("fixDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnFix").click(); });
+
+// ---------- my servers ----------
+async function loadNodes() {
+  const list = $("nodeList");
+  let nodes;
+  try { nodes = await api("/api/nodes"); } catch (e) { toast(e.message, true); return; }
+  clear(list);
+  for (const n of nodes) {
+    list.append(h("div", { class: "item" },
+      h("div", { class: "name" }, n.name, h("div", { class: "sub" }, n.type + " · " + n.server + ":" + n.port)),
+      ib("trash", "Remove " + n.name, async () => {
+        if ((await ask("Remove " + n.name + "?", "You will need the link again to add it back.", [["yes", "Remove", "danger"], ["cancel", "Cancel"]])) !== "yes") return;
+        try { await api("/api/nodes", { action: "remove", name: n.name }); loadNodes(); } catch (e) { toast(e.message, true); }
+      }, "x")));
+  }
+  if (!nodes.length) list.append(h("p", { class: "muted small" }, "No servers yet. WARP is used."));
+}
+$("btnAddNode").addEventListener("click", (e) => busy(e.currentTarget, "Adding…", async () => {
+  const r = await api("/api/nodes", { action: "add", text: $("nodeText").value });
+  $("nodeMsg").textContent = (r.errors && r.errors.length) ? r.errors.join(" · ") : "Stored encrypted on this computer.";
+  if (r.added) { $("nodeText").value = ""; toast("Added " + r.added); loadNodes(); }
+}));
 
 // ---------- hidden sites (Settings) ----------
 function renderHidden(all, count) {

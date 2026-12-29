@@ -200,6 +200,7 @@ func (s *Server) routes() http.Handler {
 	})
 	api("/api/sources/test", func(r *http.Request) (any, error) { return s.E.TestSources(r.Context()), nil })
 	api("/api/warp/register", func(r *http.Request) (any, error) { return nil, s.E.RegisterWarp(r.Context()) })
+	api("/api/nodes", s.nodes)
 	api("/api/trust", func(r *http.Request) (any, error) {
 		var in engine.Pending
 		if err := decode(r, &in); err != nil {
@@ -591,3 +592,47 @@ func (s *Server) providers(r *http.Request) (any, error) {
 
 // statusOf is a site's scan status, with unscanned sites counting as "".
 func statusOf(x settings.Site) string { return x.Status }
+
+// nodes lists, adds and removes the user's own servers. Keys never leave the
+// app again: the list carries only name, type and address.
+func (s *Server) nodes(r *http.Request) (any, error) {
+	if r.Method == http.MethodPost {
+		var in struct {
+			Action string `json:"action"` // add | remove
+			Text   string `json:"text"`
+			Name   string `json:"name"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		switch in.Action {
+		case "add":
+			n, bad, err := s.E.Nodes.Add(in.Text)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				s.E.ApplySoon()
+			}
+			return map[string]any{"added": n, "errors": bad}, nil
+		case "remove":
+			if err := s.E.Nodes.Remove(in.Name); err != nil {
+				return nil, err
+			}
+			s.E.ApplySoon()
+			return nil, nil
+		}
+		return nil, errors.New("unknown action")
+	}
+	type view struct {
+		Name   string `json:"name"`
+		Type   string `json:"type"`
+		Server string `json:"server"`
+		Port   int    `json:"port"`
+	}
+	out := []view{}
+	for _, n := range s.E.Nodes.List() {
+		out = append(out, view{n.Name, n.Type, n.Server, n.Port})
+	}
+	return out, nil
+}

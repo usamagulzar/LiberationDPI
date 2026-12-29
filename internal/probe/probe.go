@@ -21,6 +21,7 @@ import (
 // Result of one reachability test.
 type Result struct {
 	OK    bool   `json:"ok"`
+	Code  int    `json:"code,omitempty"` // HTTP status when OK
 	Ms    int    `json:"ms"`
 	Error string `json:"error,omitempty"`
 }
@@ -40,7 +41,7 @@ func Reach(ctx context.Context, c *http.Client, domain string) Result {
 	}
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
-	return Result{OK: true, Ms: int(time.Since(start).Milliseconds())}
+	return Result{OK: true, Code: resp.StatusCode, Ms: int(time.Since(start).Milliseconds())}
 }
 
 func shortErr(err error) string {

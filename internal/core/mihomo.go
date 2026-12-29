@@ -285,6 +285,7 @@ func (c *Controller) ProviderCount(ctx context.Context) (map[string]int, error) 
 
 // Conn is the part of a live connection we care about.
 type Conn struct {
+	ID      string
 	Host    string
 	Process string
 	Rule    string
@@ -294,6 +295,7 @@ type Conn struct {
 func (c *Controller) Connections(ctx context.Context) ([]Conn, error) {
 	var out struct {
 		Connections []struct {
+			ID       string `json:"id"`
 			Metadata struct {
 				Host        string `json:"host"`
 				SniffHost   string `json:"sniffHost"`
@@ -316,7 +318,34 @@ func (c *Controller) Connections(ctx context.Context) ([]Conn, error) {
 		if proc == "" && x.Metadata.ProcessPath != "" {
 			proc = filepath.Base(strings.ReplaceAll(x.Metadata.ProcessPath, "\\", "/"))
 		}
-		res = append(res, Conn{Host: strings.ToLower(h), Process: proc, Rule: x.Rule})
+		res = append(res, Conn{ID: x.ID, Host: strings.ToLower(h), Process: proc, Rule: x.Rule})
 	}
 	return res, nil
+}
+
+// CloseConnection drops one live connection so it reconnects under the new rules.
+func (c *Controller) CloseConnection(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/connections/"+url.PathEscape(id), nil, nil)
+}
+
+// UpdateRuleSet re-reads one rule file.
+func (c *Controller) UpdateRuleSet(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodPut, "/providers/rules/"+url.PathEscape(name), nil, nil)
+}
+
+// RuleSetCounts returns how many rules each loaded set holds.
+func (c *Controller) RuleSetCounts(ctx context.Context) (map[string]int, error) {
+	var out struct {
+		Providers map[string]struct {
+			RuleCount int `json:"ruleCount"`
+		} `json:"providers"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/providers/rules", nil, &out); err != nil {
+		return nil, err
+	}
+	m := map[string]int{}
+	for k, v := range out.Providers {
+		m[k] = v.RuleCount
+	}
+	return m, nil
 }

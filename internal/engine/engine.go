@@ -20,6 +20,7 @@ import (
 	"github.com/usamagulzar/liberationdpi/internal/core"
 	"github.com/usamagulzar/liberationdpi/internal/desync"
 	"github.com/usamagulzar/liberationdpi/internal/fetch"
+	"github.com/usamagulzar/liberationdpi/internal/nodes"
 	"github.com/usamagulzar/liberationdpi/internal/paths"
 	"github.com/usamagulzar/liberationdpi/internal/settings"
 	"github.com/usamagulzar/liberationdpi/internal/sysx"
@@ -82,6 +83,7 @@ type Engine struct {
 	exitKind  string      // "warp" | "public": the last exit seen, to notice switches
 	soon      *time.Timer // pending ApplySoon
 	applies   []time.Time // recent apply() starts, to stop restart loops
+	running   runState    // what the live engine was started with (guarded by op)
 	holdUntil time.Time   // apply() is refused until then after a restart storm
 
 	mu         sync.Mutex
@@ -91,6 +93,7 @@ type Engine struct {
 	probePort  int
 	desync     *desync.Runner
 	warp       *warp.Profile
+	Nodes      *nodes.Store
 	remote     []settings.Site
 	wantRun    bool
 	restarts   int
@@ -110,6 +113,11 @@ func New(p paths.Paths, store *settings.Store, version string, log *Log) *Engine
 	e.desync = desync.NewRunner(p, log.Writer("desync"))
 	e.st = Status{Phase: PhaseStarting, Message: "Starting…",
 		DesyncAvailable: desync.Available(), Admin: sysx.IsAdmin(), Legacy: sysx.LegacyInstalled()}
+	ns, err := nodes.Open(p)
+	if err != nil {
+		log.Printf("saved servers unreadable: %v", err)
+	}
+	e.Nodes = ns
 	if prof, err := warp.Load(p); err == nil {
 		e.warp = prof
 	} else {
@@ -255,7 +263,7 @@ func (e *Engine) ApplySoon() {
 	if e.soon != nil {
 		e.soon.Stop()
 	}
-	e.soon = time.AfterFunc(1500*time.Millisecond, func() { _ = e.Apply(context.Background()) })
+	e.soon = time.AfterFunc(400*time.Millisecond, func() { _ = e.Apply(context.Background()) })
 }
 
 // Retry clears any restart-loop pause and restarts everything now.
@@ -263,7 +271,10 @@ func (e *Engine) Retry(ctx context.Context) error {
 	e.mu.Lock()
 	e.holdUntil, e.applies = time.Time{}, nil
 	e.mu.Unlock()
-	return e.Apply(ctx)
+	e.op.Lock()
+	defer e.op.Unlock()
+	e.running = runState{} // force a real restart
+	return e.apply(ctx)
 }
 
 // callers names the functions that led to apply, for the log.
@@ -320,6 +331,10 @@ func (e *Engine) guardApply() error {
 }
 
 func (e *Engine) apply(ctx context.Context) error {
+	// Only the site list changed? Swap the rules live: nothing reconnects.
+	if e.hotApply(ctx) {
+		return nil
+	}
 	if err := e.guardApply(); err != nil {
 		return err
 	}
@@ -491,10 +506,36 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 	if err != nil {
 		return err
 	}
-	exe, _ := os.Executable()
-	opts := core.Options{
-		Secret: randomSecret(), ControllerPort: ctrlPort, ProbePort: probePort,
-		ExeName: filepath.Base(exe), Warp: e.warpProfile(), Sites: settings.Active(e.Sites()), Direct: settings.OffSites(e.Sites()),
+	opts := e.options()
+	opts.Secret, opts.ControllerPort, opts.ProbePort = randomSecret(), ctrlPort, probePort
+	err = e.launch(ctx, s, opts)
+	if err != nil {
+		e.Log.Printf("the full config failed (%v); using compatibility mode", err)
+		opts.Compat = true
+		err = e.launch(ctx, s, opts)
+		if err != nil && len(opts.Nodes) > 0 { // a bad server must not break everything
+			opts.Nodes = nil
+			if err = e.launch(ctx, s, opts); err == nil {
+				e.warn("The engine refused one of your servers, so they are not in use. Remove the bad one in Settings → My servers.")
+				return nil
+			}
+		}
+		if err != nil {
+			return err
+		}
+		e.warn("Running in compatibility mode: site changes reconnect the engine. Send the Logs to the developer.")
+	}
+	return nil
+}
+
+// launch writes, validates and starts one config.
+func (e *Engine) launch(ctx context.Context, s settings.Settings, opts core.Options) error {
+	var sets map[string]string
+	if !opts.Compat {
+		sets = core.RuleSets(s, opts)
+		if err := e.writeSets(sets); err != nil {
+			return err
+		}
 	}
 	cfg, err := core.Build(s, opts)
 	if err != nil {
@@ -517,7 +558,7 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 	if err != nil {
 		return err
 	}
-	ctrl := &core.Controller{Base: fmt.Sprintf("http://127.0.0.1:%d", ctrlPort), Secret: opts.Secret,
+	ctrl := &core.Controller{Base: fmt.Sprintf("http://127.0.0.1:%d", opts.ControllerPort), Secret: opts.Secret,
 		HTTP: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil}}}
 	rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -525,10 +566,20 @@ func (e *Engine) startCore(ctx context.Context, s settings.Settings) error {
 		proc.Stop()
 		return fmt.Errorf("engine did not start (port %d in use? check Logs): %w", s.MixedPort, err)
 	}
+	if !opts.Compat {
+		if err := setsLoaded(rctx, ctrl); err != nil {
+			proc.Stop()
+			return err
+		}
+	}
 	e.mu.Lock()
-	e.proc, e.ctrl, e.probePort = proc, ctrl, probePort
+	e.proc, e.ctrl, e.probePort = proc, ctrl, opts.ProbePort
 	e.st.TUNActive = s.TUN
 	e.mu.Unlock()
+	e.running = runState{}
+	if !opts.Compat {
+		e.running = runState{fingerprint: fingerprint(s, opts), sets: sets}
+	}
 	return nil
 }
 
@@ -713,7 +764,11 @@ func (e *Engine) checkHealth(ctx context.Context) {
 	if len(route) > 0 {
 		last = route[len(route)-1]
 	}
-	onCommunity := last != "" && !strings.HasPrefix(last, "WARP") && last != "DIRECT"
+	own := false
+	for _, n := range e.Nodes.List() {
+		own = own || n.Name == last
+	}
+	onCommunity := last != "" && !own && !strings.HasPrefix(last, "WARP") && last != "DIRECT"
 	nodes := 0
 	if cnt, err := ctrl.ProviderCount(ctx); err == nil {
 		for _, n := range cnt {
@@ -795,7 +850,7 @@ func (e *Engine) TrustAsset(ctx context.Context, name, sha string) error {
 	if err != nil {
 		return err
 	}
-	return e.Apply(ctx)
+	return e.Retry(ctx) // a full restart, so the trusted file gets installed
 }
 
 // --- update ---

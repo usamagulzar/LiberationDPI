@@ -34,6 +34,11 @@
           <div class="node-name" id="nodeName">—</div>
           <div class="muted small" id="nodeSub"></div>
         </div>
+        <div class="omni fix">
+          <input id="fixDomain" placeholder="Something not opening? type it" autocomplete="off" spellcheck="false">
+          <button class="btn primary ib" id="btnFix" data-icon="wand" title="Fix this site" aria-label="Fix this site"></button>
+        </div>
+        <div id="fixOut"></div>
         <div class="muted small" id="homeSites"></div>
       </div>
     </section>
@@ -45,9 +50,15 @@
       </div>
       <div id="diagOut"></div>
 
+      <input id="siteFilter" class="filter" placeholder="Filter your sites" autocomplete="off" spellcheck="false">
       <div class="toolbar">
         <label class="check"><input type="checkbox" id="siteAll"> <span id="siteSelCount">Select all</span></label>
         <span class="grow"></span>
+        <span class="mseg" id="bulkSeg" hidden>
+          <button data-bm="off" data-icon="off" title="Selected: Off" aria-label="Selected: Off"></button>
+          <button data-bm="desync" data-icon="desync" title="Selected: DPI" aria-label="Selected: DPI"></button>
+          <button data-bm="tunnel" data-icon="tunnel" title="Selected: WARP" aria-label="Selected: WARP"></button>
+        </span>
         <button class="btn ib" id="btnDel" data-icon="trash" title="Remove selected" aria-label="Remove selected" disabled></button>
         <button class="btn ib" id="btnHideOpen" data-icon="eyeoff" title="Hide sites that are not blocked"></button>
         <button class="btn ib primary" id="btnScan" data-icon="scan" title="Scan all sites"></button>
@@ -157,6 +168,16 @@
       </div>
       <div id="fastOut"></div>
       <div class="list" id="exitList"></div>
+    </section>
+
+    <section class="page" id="page-mine">
+      <h2>My servers</h2>
+      <p class="muted">Your own server is the fastest and safest exit: it is used before WARP.</p>
+      <div class="card">
+        <textarea id="nodeText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste links (vless, hysteria2, trojan, ss, vmess, socks5) or a WireGuard config"></textarea>
+        <div class="row gap"><span class="muted small grow" id="nodeMsg">Stored encrypted on this computer.</span><button class="btn ib primary" id="btnAddNode" data-icon="plus" title="Add" aria-label="Add server"></button></div>
+      </div>
+      <div class="list" id="nodeList"></div>
     </section>
 
     <section class="page" id="page-sources">

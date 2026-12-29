@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -165,11 +166,15 @@ func (x *extAPI) routes() http.Handler {
 			Hosts  []string `json:"hosts"`
 			Add    bool     `json:"add"`
 			Parent string   `json:"parent"`
+			Auto   bool     `json:"auto"`
 		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		res, err := x.s.E.TestHosts(r.Context(), in.Hosts, in.Add, in.Parent)
+		// Finish even if the popup closes: a cancelled probe would look blocked.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 90*time.Second)
+		defer cancel()
+		res, err := x.s.E.TestHosts(ctx, in.Hosts, in.Add, in.Parent, in.Auto)
 		return map[string]any{"results": res}, err
 	})
 	handle("/ext/add", true, func(r *http.Request) (any, error) {
@@ -193,12 +198,13 @@ func (x *extAPI) status(r *http.Request) (any, error) {
 	type routedBy struct {
 		Domain string `json:"domain"`
 		Method string `json:"method"`
+		Auto   bool   `json:"auto,omitempty"` // only an automatic Off parent covers it
 	}
 	routed := map[string]routedBy{}
 	for _, h := range strings.Split(r.URL.Query().Get("hosts"), ",") {
 		if d, err := settings.NormalizeDomain(h); err == nil {
 			if dom, m, ok := x.s.E.RoutedBy(d); ok {
-				routed[d] = routedBy{dom, m}
+				routed[d] = routedBy{dom, m, x.s.E.AutoOff(d)}
 			}
 		}
 	}
@@ -264,6 +270,9 @@ func (s *Server) extReset() (any, error) {
 func (s *Server) extInstall() (any, error) {
 	dir := filepath.Join(s.E.P.Data, "extension")
 	if err := extension.Extract(dir); err != nil {
+		return nil, err
+	}
+	if err := extension.ExtractFirefox(filepath.Join(s.E.P.Data, "extension-firefox")); err != nil {
 		return nil, err
 	}
 	return map[string]string{"folder": dir}, nil

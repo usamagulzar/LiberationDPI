@@ -21,7 +21,7 @@ svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; s
 .seg button.on { background:var(--brand); color:#fff; }
 .bar { display:flex; align-items:center; gap:8px; padding:10px 12px 4px; }
 .bar h4 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); flex:1; }
-.list { max-height:300px; overflow-y:auto; padding:4px 12px 10px; }
+.list { max-height:280px; overflow-y:auto; padding:4px 12px 10px; }
 .row { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); }
 .row .name { flex:1; min-width:0; }
 .row .name b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
@@ -39,3 +39,23 @@ button.primary { background:var(--brand); border:0; border-radius:8px; padding:8
 .row { gap:6px; } .small.bad { color:var(--bad); }
 body { width:400px; }
 .bar h4 { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+
+section .bar { padding:8px 0 2px; position:sticky; top:0; background:var(--bg); z-index:1; }
+.fold { flex:1; display:flex; align-items:center; gap:7px; background:none; border:0; padding:4px 0; color:var(--muted); font-weight:600; text-align:left; }
+.fold .caret { width:6px; height:6px; border-right:2px solid; border-bottom:2px solid; transform:rotate(-45deg); }
+.fold.open .caret { transform:rotate(45deg); }
+.count { font-size:11px; padding:0 7px; border-radius:99px; background:var(--panel2); }
+.bar.failed .fold { color:var(--bad); } .bar.errors .fold { color:var(--warn); }
+.small.warn { color:var(--warn); }
+.row .name span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.heal { display:flex; align-items:center; gap:10px; margin:10px 12px 4px; padding:11px 12px; border-radius:12px; border:1px solid var(--brand); background:linear-gradient(135deg,#1b1d3a,var(--panel)); }
+.heal.ok { border-color:var(--line); background:var(--panel); }
+.heal button { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.heal button:disabled { opacity:.4; cursor:default; }
+.spin { width:18px; height:18px; flex:none; border-radius:50%; border:2px solid var(--line); border-top-color:var(--brand); animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.tools { display:flex; align-items:center; gap:8px; padding:6px 12px 0; }
+.tools input { margin:0; padding:6px 8px; }
+.tools button.icon { flex:none; }
+.foot { display:flex; align-items:center; gap:8px; padding:9px 12px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+.foot input { width:auto; margin:0; }

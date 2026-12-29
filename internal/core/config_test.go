@@ -50,8 +50,9 @@ func TestBuildSmartWithWarpAndNodes(t *testing.T) {
 	}
 	s.PublicNodes = true
 	o := Options{Secret: "s3cret", ControllerPort: 1234, ProbePort: 5678, ExeName: "LiberationDPI.exe",
-		Warp:  &warp.Profile{PrivateKey: "priv", PublicKey: "pub", IPv4: "172.16.0.2", Reserved: []int{1, 2, 3}},
-		Sites: []settings.Site{{Domain: "x.com", Method: settings.MethodTunnel}, {Domain: "yt.com", Method: settings.MethodDesync}}}
+		Warp:   &warp.Profile{PrivateKey: "priv", PublicKey: "pub", IPv4: "172.16.0.2", Reserved: []int{1, 2, 3}},
+		Compat: true,
+		Sites:  []settings.Site{{Domain: "x.com", Method: settings.MethodTunnel}, {Domain: "yt.com", Method: settings.MethodDesync}}}
 	m := build(t, s, o)
 
 	if m["secret"] != "s3cret" || m["external-controller"] != "127.0.0.1:1234" {
@@ -125,7 +126,7 @@ func TestBuildGlobalNoExits(t *testing.T) {
 func TestDesyncDisabledRoutesDesyncSitesToTunnel(t *testing.T) {
 	s := settings.Default()
 	s.Desync = false
-	rs := Rules(s, Options{Sites: []settings.Site{{Domain: "yt.com", Method: settings.MethodDesync}}})
+	rs := Rules(s, Options{Compat: true, Sites: []settings.Site{{Domain: "yt.com", Method: settings.MethodDesync}}})
 	if !strings.Contains(strings.Join(rs, "\n"), "DOMAIN-SUFFIX,yt.com,Exit") {
 		t.Errorf("rules = %v", rs)
 	}
@@ -140,5 +141,38 @@ func TestHostileProviderValuesStayInsideStrings(t *testing.T) {
 		if r == "MATCH,REJECT" {
 			t.Fatal("provider value escaped into rules")
 		}
+	}
+}
+
+func TestRuleSetsMostSpecificWins(t *testing.T) {
+	s := settings.Default()
+	o := Options{
+		Sites: []settings.Site{
+			{Domain: "cdn.a.com", Method: settings.MethodTunnel}, // under an Off parent
+			{Domain: "b.com", Method: settings.MethodTunnel},
+			{Domain: "img.b.com", Method: settings.MethodDesync}, // differs from its parent
+			{Domain: "s.b.com", Method: settings.MethodTunnel},   // same as its parent
+		},
+		Direct: []settings.Site{{Domain: "a.com", Method: settings.MethodOff}},
+	}
+	sets := RuleSets(s, o)
+	for name, want := range map[string]string{
+		"ldpi-pin-tunnel": "+.cdn.a.com", "ldpi-pin-desync": "+.img.b.com", "ldpi-off": "+.a.com",
+		"ldpi-tunnel": "+.b.com\n+.s.b.com",
+	} {
+		if got := sets[name]; got != setPlaceholder+"\n"+want+"\n" {
+			t.Errorf("%s = %q", name, got)
+		}
+	}
+	if sets["ldpi-desync"] != setPlaceholder+"\n" {
+		t.Error("an empty set keeps a placeholder")
+	}
+	m := build(t, s, o)
+	if _, ok := m["sniffer"]; !ok {
+		t.Error("sniffer missing")
+	}
+	o.Compat = true
+	if _, ok := build(t, s, o)["sniffer"]; ok {
+		t.Error("compat mode must stay plain")
 	}
 }

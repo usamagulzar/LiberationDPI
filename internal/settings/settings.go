@@ -59,6 +59,7 @@ type Settings struct {
 	DesyncStrategy string     `json:"desyncStrategy"`
 	WARP           bool       `json:"warp"`
 	PublicNodes    bool       `json:"publicNodes"` // allow volunteer community nodes as a last resort
+	StrictNodes    bool       `json:"strictNodes"` // volunteer nodes must present a valid certificate
 	BlockAds       bool       `json:"blockAds"`
 	RemoteLists    bool       `json:"remoteLists"`
 	MixedPort      int        `json:"mixedPort"`
@@ -99,6 +100,7 @@ func Default() Settings {
 		WARP:           true,
 		BlockAds:       false,
 		RemoteLists:    true,
+		StrictNodes:    true,
 		MixedPort:      40000,
 		ExcludeRegions: `🇨🇳|中国|china`,
 		Providers:      DefaultProviders(),

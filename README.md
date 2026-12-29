@@ -61,6 +61,18 @@ Click the tray icon to open the app. Right-click it for quick controls.
 
 **Use good judgement with tier 4.** Don't log in to banking or your primary email while the app shows that community nodes are in use, and use Smart mode rather than Global. For sensitive work, use a reputable paid VPN.
 
+- **My servers** (Settings): paste a `vless`, `hysteria2`, `trojan`, `ss`, `vmess` or `socks5` link, or a WireGuard config. Your servers are tried before WARP and are stored encrypted.
+- **Instant changes**: changing a site updates the running engine. Nothing reconnects, and only connections to the changed site are renewed.
+
+## Browser extension
+
+Install it from **Settings → Browser extension**, then paste the pairing code. The app writes a Chrome/Edge/Brave copy to `extension` and a Firefox copy to `extension-firefox` in its data folder (in Firefox use `about:debugging` → Load Temporary Add-on).
+
+- **Heal page**: tests the hosts that failed, routes the blocked ones, reloads and checks again, tries WARP where that wasn't enough, and undoes any change that didn't help. Sites you set to Off are left alone.
+- Hosts are grouped as **Failed**, **Site errors**, **Set in app** and **Passed**, each with Off / DPI / WARP.
+- **Fix automatically** (off by default) tests blocked hosts as you browse.
+- It keeps host names only, and talks only to the app on your computer.
+
 ## How it stays healthy
 
 - **Watchdog**: if the engine or GoodbyeDPI dies, it restarts with exponential back-off (5 s up to 10 min) and you get a notification.
@@ -85,7 +97,7 @@ You need Go 1.24 or later. No third-party Go modules are used.
 
 ```sh
 go test ./...
-GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -X main.version=v2.0.0" -o LiberationDPI.exe .
+GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -X main.version=v3.0.0" -o LiberationDPI.exe .
 ```
 
 The app icon and manifest are linked in from the committed `rsrc_windows_*.syso` files. If you change the icon, regenerate them with `go run ./tools/genres`. Push a `v*` tag to run the release workflow. It builds Windows, Linux and macOS binaries and publishes `SHA256SUMS` and the Scoop manifest. Linux and macOS builds run the engine and the web UI (open the printed URL). The tray icon, desync and autostart are Windows-only.
@@ -96,6 +108,8 @@ internal/engine         tier orchestration, watchdog, health checks, diagnose, a
 internal/core           Mihomo install, config generation, process + REST controller
 internal/desync         GoodbyeDPI install, strategies, runner
 internal/warp           native WARP registration, encrypted profile
+internal/nodes          your own servers: link parsing, encrypted store
+internal/extension      companion browser extension (Chrome and Firefox)
 internal/probe          reachability tests, DNS-over-HTTPS, speed test
 internal/fetch          GitHub releases, digest verification, safe extraction
 internal/server         loopback API + embedded web UI (web/)

@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/usamagulzar/liberationdpi/internal/desync"
 	"github.com/usamagulzar/liberationdpi/internal/probe"
@@ -177,58 +179,113 @@ func parallel[T any](limit int, items []T, fn func(T)) {
 	wg.Wait()
 }
 
-// classifyLocked tests each host on the ladder (direct → desync → tunnel) and
-// returns open | desync | tunnel | unreachable per host. The caller holds
-// e.op; desync is left stopped and the caller restores it.
+// Timeouts for classification: blocking shows within a few seconds, so
+// waiting longer only makes "Auto test" feel slow.
+const (
+	probeTimeout = 6 * time.Second
+	hedgeAfter   = 1200 * time.Millisecond // start the tunnel probe if direct is slow
+)
+
+// geoBlocked are answers a site gives when it refuses a region rather than the
+// network blocking it; another exit may get the real page.
+func geoBlocked(code int) bool { return code == 403 || code == 451 }
+
+// reachHedged probes a host directly and, if that is slow, failing or
+// refused, through the tunnel at the same time.
+func reachHedged(ctx context.Context, direct, tunnel *http.Client, h string) (d, t probe.Result) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	dc := make(chan probe.Result, 1)
+	tc := make(chan probe.Result, 1)
+	go func() { dc <- probe.Reach(ctx, direct, h) }()
+	started := false
+	start := func() {
+		if tunnel != nil && !started {
+			started = true
+			go func() { tc <- probe.Reach(ctx, tunnel, h) }()
+		}
+	}
+	timer := time.NewTimer(hedgeAfter)
+	defer timer.Stop()
+	for done := false; !done; {
+		select {
+		case d = <-dc:
+			done = true
+		case <-timer.C:
+			start()
+		}
+	}
+	if d.OK && !geoBlocked(d.Code) {
+		return d, t // works as it is; the tunnel answer doesn't matter
+	}
+	start()
+	if started {
+		t = <-tc
+	}
+	return d, t
+}
+
+// verdictFor decides between leaving a host alone, the tunnel, or giving up.
+// DPI bypass is checked separately for hosts that fail directly.
+func verdictFor(d, t probe.Result) string {
+	switch {
+	case d.OK && geoBlocked(d.Code) && t.OK && t.Code < 400:
+		return "tunnel"
+	case d.OK:
+		return "open"
+	case t.OK:
+		return "tunnel"
+	}
+	return "unreachable"
+}
+
+// classifyLocked tests each host and returns open | desync | tunnel |
+// unreachable. Desync (no third party) is preferred over the tunnel. The
+// caller holds e.op and restores desync afterwards.
 func (e *Engine) classifyLocked(ctx context.Context, cands []string, strategy string) map[string]string {
 	s := e.Store.Get()
-	e.desync.Stop()
-	verdict := make(map[string]string, len(cands))
+	// A running bypass would make its own sites look open directly. Only
+	// pause it when one of the hosts is affected, so testing doesn't
+	// interrupt anything else.
+	listed := e.desyncDomains()
 	for _, h := range cands {
-		verdict[h] = "unreachable"
+		if slices.ContainsFunc(listed, func(d string) bool { return h == d || strings.HasSuffix(h, "."+d) }) {
+			e.desync.Stop()
+			break
+		}
 	}
+	verdict := make(map[string]string, len(cands))
 	var mu sync.Mutex
 	var failing []string
 	direct := e.directClient()
-	parallel(8, cands, func(h string) {
-		if probe.Reach(ctx, direct, h).OK {
-			mu.Lock()
-			verdict[h] = "open"
-			mu.Unlock()
-			return
-		}
+	var tunnel *http.Client
+	if e.coreUp() {
+		tunnel = probe.ProxyClient(e.probe())
+	}
+	parallel(12, cands, func(h string) {
+		d, t := reachHedged(ctx, direct, tunnel, h)
 		mu.Lock()
-		failing = append(failing, h)
-		mu.Unlock()
+		defer mu.Unlock()
+		verdict[h] = verdictFor(d, t)
+		if !d.OK {
+			failing = append(failing, h)
+		}
 	})
 
 	if len(failing) > 0 && s.Desync && desync.Available() && e.ensureDesync(ctx) == nil {
+		e.desync.Stop()
 		if e.desync.Start(strategy, false) == nil {
-			var still []string
-			parallel(8, failing, func(h string) {
-				if probe.Reach(ctx, direct, h).OK {
+			parallel(12, failing, func(h string) {
+				c, cancel := context.WithTimeout(ctx, probeTimeout)
+				defer cancel()
+				if probe.Reach(c, direct, h).OK {
 					mu.Lock()
 					verdict[h] = "desync"
 					mu.Unlock()
-					return
 				}
-				mu.Lock()
-				still = append(still, h)
-				mu.Unlock()
 			})
 			e.desync.Stop()
-			failing = still
 		}
-	}
-	if len(failing) > 0 && e.coreUp() {
-		pc := probe.ProxyClient(e.probe())
-		parallel(6, failing, func(h string) {
-			if probe.Reach(ctx, pc, h).OK {
-				mu.Lock()
-				verdict[h] = "tunnel"
-				mu.Unlock()
-			}
-		})
 	}
 	return verdict
 }

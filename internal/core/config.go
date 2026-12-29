@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/usamagulzar/liberationdpi/internal/nodes"
 	"github.com/usamagulzar/liberationdpi/internal/settings"
 	"github.com/usamagulzar/liberationdpi/internal/warp"
 )
@@ -16,6 +17,7 @@ const (
 	GroupWarp      = "WARP-Auto"
 	GroupNodes     = "Nodes-Auto"
 	GroupNodesFall = "Nodes-Fallback"
+	GroupMine      = "My-Nodes"
 	ProbeListener  = "probe-in"
 )
 
@@ -30,6 +32,10 @@ type Options struct {
 	Warp           *warp.Profile // nil = WARP tier unavailable
 	Sites          []settings.Site
 	Direct         []settings.Site // sites set to Off
+	Nodes          []nodes.Node    // the user's own servers, tried first
+	// Compat renders the plain config (inline rules, no extras) used when
+	// the engine refuses the full one.
+	Compat bool
 }
 
 const baseExclude = `(?i)(expired|traffic|流量|过期|剩余|订阅|官网|group|频道|telegram)`
@@ -90,6 +96,10 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 				"enable": true, "interval": 900, "timeout": 5000, "lazy": true, "url": healthURL,
 			},
 		}
+		if s.StrictNodes && !o.Compat {
+			// refuse volunteer servers that ask us to skip TLS verification
+			providers[key].(map[string]any)["override"] = map[string]any{"skip-cert-verify": false}
+		}
 		use = append(use, key)
 	}
 	if len(providers) > 0 {
@@ -99,8 +109,20 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 	// WARP outbounds.
 	var groups []map[string]any
 	var smart []string
+	var proxies []map[string]any
+	var mine []string
+	for _, n := range o.Nodes {
+		proxies = append(proxies, n.Proxy)
+		mine = append(mine, n.Name)
+	}
+	if len(mine) > 0 {
+		groups = append(groups, map[string]any{
+			"name": GroupMine, "type": "url-test", "proxies": mine,
+			"url": healthURL, "interval": 600, "tolerance": 50, "lazy": true,
+		})
+		smart = append(smart, GroupMine)
+	}
 	if o.Warp != nil && s.WARP {
-		var proxies []map[string]any
 		var names []string
 		for _, e := range warp.Endpoints {
 			px := map[string]any{
@@ -126,12 +148,14 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 			proxies = append(proxies, px)
 			names = append(names, e.Name)
 		}
-		cfg["proxies"] = proxies
 		groups = append(groups, map[string]any{
 			"name": GroupWarp, "type": "url-test", "proxies": names,
 			"url": healthURL, "interval": 600, "tolerance": 50, "lazy": true,
 		})
 		smart = append(smart, GroupWarp)
+	}
+	if len(proxies) > 0 {
+		cfg["proxies"] = proxies
 	}
 	if len(use) > 0 {
 		groups = append(groups,
@@ -155,7 +179,7 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 			exitList = append(exitList, n)
 		}
 	}
-	exit := map[string]any{"name": GroupExit, "type": "select", "proxies": exitList}
+	exit := map[string]any{"name": GroupExit, "type": "select", "proxies": append(exitList, mine...)}
 	if len(use) > 0 {
 		exit["use"] = use // lets the user pin a single node
 	}
@@ -174,6 +198,26 @@ func Build(s settings.Settings, o Options) ([]byte, error) {
 				"type": "http", "behavior": "domain", "format": "mrs", "interval": 86400,
 				"url":  "https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geosite/category-ads-all.mrs",
 				"path": "./rules/ads.mrs",
+			},
+		}
+	}
+	if !o.Compat {
+		sets, _ := cfg["rule-providers"].(map[string]any)
+		if sets == nil {
+			sets = map[string]any{}
+		}
+		for _, n := range SetNames {
+			sets[n] = map[string]any{"type": "file", "behavior": "domain", "format": "text", "path": "./" + SetPath(n)}
+		}
+		cfg["rule-providers"] = sets
+		// Read the site name from the connection itself, so rules still work
+		// when a browser uses its own secure DNS.
+		cfg["sniffer"] = map[string]any{
+			"enable": true, "parse-pure-ip": true, "override-destination": false,
+			"sniff": map[string]any{
+				"HTTP": map[string]any{"ports": []any{80, "8080-8880"}},
+				"TLS":  map[string]any{"ports": []any{443, 8443}},
+				"QUIC": map[string]any{"ports": []any{443, 8443}},
 			},
 		}
 	}
@@ -199,17 +243,37 @@ func Rules(s settings.Settings, o Options) []string {
 	if s.BlockAds {
 		r = append(r, "RULE-SET,ads,REJECT")
 	}
-	for _, st := range o.Direct {
-		r = append(r, "DOMAIN-SUFFIX,"+st.Domain+",DIRECT")
-	}
-	for _, st := range o.Sites {
-		if st.Method == settings.MethodDesync && s.Desync {
-			r = append(r, "DOMAIN-SUFFIX,"+st.Domain+",DIRECT")
+	// Proxy programs on this computer (Tor, Psiphon) must not loop into us.
+	for _, n := range o.Nodes {
+		if n.Local() {
+			r = append(r, "PROCESS-NAME,tor.exe,DIRECT", "PROCESS-NAME,psiphon-tunnel-core.exe,DIRECT")
+			break
 		}
 	}
-	for _, st := range o.Sites {
-		if st.Method == settings.MethodTunnel || !s.Desync {
-			r = append(r, "DOMAIN-SUFFIX,"+st.Domain+","+GroupExit)
+	if o.Compat {
+		for _, st := range o.Direct {
+			r = append(r, "DOMAIN-SUFFIX,"+st.Domain+",DIRECT")
+		}
+		for _, st := range o.Sites {
+			if st.Method == settings.MethodDesync && s.Desync {
+				r = append(r, "DOMAIN-SUFFIX,"+st.Domain+",DIRECT")
+			}
+		}
+		for _, st := range o.Sites {
+			if st.Method == settings.MethodTunnel || !s.Desync {
+				r = append(r, "DOMAIN-SUFFIX,"+st.Domain+","+GroupExit)
+			}
+		}
+	} else {
+		if s.Desync {
+			// DPI bypass works on TCP only; refusing QUIC makes browsers
+			// switch to TCP at once instead of hanging.
+			for _, n := range []string{"ldpi-pin-desync", "ldpi-desync"} {
+				r = append(r, "AND,((NETWORK,UDP),(DST-PORT,443),(RULE-SET,"+n+")),REJECT")
+			}
+		}
+		for _, n := range SetNames {
+			r = append(r, "RULE-SET,"+n+","+setPolicy(n))
 		}
 	}
 	if s.Mode == settings.ModeGlobal {

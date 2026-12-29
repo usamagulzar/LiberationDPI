@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
@@ -36,8 +37,14 @@ func cleanHosts(in []string) []string {
 // TestHosts probes hosts a browser page failed to load, the same way a scan
 // does (direct, then desync, then tunnel). With add set it records the
 // blocked ones under parent (the page's site) and applies them.
-func (e *Engine) TestHosts(ctx context.Context, hosts []string, add bool, parent string) ([]RelatedResult, error) {
+func (e *Engine) TestHosts(ctx context.Context, hosts []string, add bool, parent string, auto bool) ([]RelatedResult, error) {
 	hs := cleanHosts(hosts)
+	if auto { // automatic tests never touch what the user already set
+		hs = slices.DeleteFunc(hs, func(h string) bool { _, _, ok := e.RoutedBy(h); return ok && !e.AutoOff(h) })
+		if len(hs) == 0 {
+			return []RelatedResult{}, nil
+		}
+	}
 	if len(hs) == 0 {
 		return nil, errors.New("no valid hosts")
 	}
@@ -68,7 +75,7 @@ func (e *Engine) TestHosts(ctx context.Context, hosts []string, add bool, parent
 			toAdd = append(toAdd, settings.Site{Domain: h, Method: r.Verdict, Parent: p, Status: r.Verdict})
 			r.Added = true
 		}
-		if add && r.Verdict == "open" && parent != "" && parent != h { // keep it in the tree, as Off
+		if add && !auto && r.Verdict == "open" && parent != "" && parent != h { // keep it in the tree, as Off
 			toAdd = append(toAdd, settings.Site{Domain: h, Method: settings.MethodOff, Parent: parent, Status: "open"})
 		}
 		out = append(out, r)
@@ -102,6 +109,19 @@ func (e *Engine) AddHosts(hosts []string, method, parent string) (int, error) {
 	hs := cleanHosts(hosts)
 	if len(hs) == 0 {
 		return 0, errors.New("no valid hosts")
+	}
+	if method == "remove" { // undo: used by "Heal page" when a change didn't help
+		_, err := e.Store.Update(func(st *settings.Settings) error {
+			for _, h := range hs {
+				st.Sites = dropSite(st.Sites, h)
+			}
+			return nil
+		})
+		if err != nil {
+			return 0, err
+		}
+		e.ApplySoon()
+		return len(hs), nil
 	}
 	if method != settings.MethodDesync && method != settings.MethodOff {
 		method = settings.MethodTunnel
@@ -178,4 +198,20 @@ func (e *Engine) PageSites(page string) []settings.Site {
 		}
 	}
 	return out
+}
+
+// AutoOff reports that host is only covered by a parent the app itself filed
+// as Off (a page that opens fine), so its blocked subdomains may still be
+// handled. Anything the user set stays untouched.
+func (e *Engine) AutoOff(host string) bool {
+	d, _, ok := e.RoutedBy(host)
+	if !ok || d == host {
+		return false
+	}
+	for _, s := range e.Sites() {
+		if s.Domain == d {
+			return s.Method == settings.MethodOff && s.Status == "open"
+		}
+	}
+	return false
 }

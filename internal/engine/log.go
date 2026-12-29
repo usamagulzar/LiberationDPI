@@ -54,6 +54,16 @@ func (l *Log) add(src, line string) {
 	}
 }
 
+// Close releases the log file; later lines stay in memory only.
+func (l *Log) Close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file != nil {
+		l.file.Close()
+		l.file = nil
+	}
+}
+
 // Lines returns a copy of the buffered lines.
 func (l *Log) Lines() []string {
 	l.mu.Lock()

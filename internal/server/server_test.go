@@ -21,6 +21,7 @@ func newTestServer(t *testing.T) (*Server, http.Handler) {
 		t.Fatal(err)
 	}
 	e := engine.New(p, st, "test", engine.NewLog(p.Log))
+	t.Cleanup(e.Close) // runs before TempDir is removed
 	s := &Server{E: e, token: "tok", host: "127.0.0.1:1"}
 	return s, s.routes()
 }

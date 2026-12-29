@@ -83,6 +83,7 @@ type Engine struct {
 	exitKind  string      // "warp" | "public": the last exit seen, to notice switches
 	soon      *time.Timer // pending ApplySoon
 	applies   []time.Time // recent apply() starts, to stop restart loops
+	closed    bool        // set by Close
 	running   runState    // what the live engine was started with (guarded by op)
 	holdUntil time.Time   // apply() is refused until then after a restart storm
 
@@ -331,6 +332,12 @@ func (e *Engine) guardApply() error {
 }
 
 func (e *Engine) apply(ctx context.Context) error {
+	e.mu.Lock()
+	closed := e.closed
+	e.mu.Unlock()
+	if closed {
+		return nil
+	}
 	// Only the site list changed? Swap the rules live: nothing reconnects.
 	if e.hotApply(ctx) {
 		return nil
@@ -651,6 +658,19 @@ func (e *Engine) Shutdown() {
 	e.wantRun = false
 	e.mu.Unlock()
 	e.stopAll()
+}
+
+// Close shuts down for good: no scheduled apply runs afterwards and the log
+// file is released (Windows can't delete an open file).
+func (e *Engine) Close() {
+	e.mu.Lock()
+	e.closed = true
+	if e.soon != nil {
+		e.soon.Stop()
+	}
+	e.mu.Unlock()
+	e.Shutdown()
+	e.Log.Close()
 }
 
 // Run starts the engine and the background loops until ctx ends.
